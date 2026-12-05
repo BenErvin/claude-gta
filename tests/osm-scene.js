@@ -83,4 +83,18 @@ try{
  await fs.writeFile('map-reports/visual-audit.json',JSON.stringify({visual,tour},null,2));
  console.log('Visual audit',JSON.stringify({visual,tour}));
  assert.deepEqual(errors,[]);
+ const population=await page.evaluate(()=>{
+  const p=window.__survey.population,before=p.state();
+  for(let i=0;i<120;i++)p.tick(1/60);
+  const after=p.state(),moved=after.filter((a,i)=>Math.hypot(a.x-before[i].x,a.z-before[i].z)>.1).length;
+  return {report:p.report(),moved,valid:p.valid()};
+ });
+ assert.ok(population.report.people>=30&&population.report.people<=64);
+ assert.ok(population.report.nearSpawn>0&&population.report.styles>=6);
+ assert.equal(population.valid,true);assert.ok(population.moved>=population.report.people*.8);
+ await page.locator('#walk').click();
+ await page.screenshot({path:'map-reports/ambient-people.png'});
+ await fs.writeFile('map-reports/population-audit.json',JSON.stringify(population,null,2));
+ console.log('Population audit',JSON.stringify(population));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
