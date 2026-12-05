@@ -29,6 +29,13 @@ jobs:
           path: snapshot
       - name: Import bounded metropolitan districts
         run: node tools/import-metro.js
+      - name: Preserve completed source downloads if import fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-partial-source
+          path: metro-preview/data/raw/
+          if-no-files-found: ignore
       - name: Prepare local Three.js distribution
         run: |
           npm install --no-audit --no-fund
