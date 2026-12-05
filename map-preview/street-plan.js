@@ -7,7 +7,9 @@ export function planStreetDetails(map,spawn,palms=[],limit=120){
  for(const f of map.features.filter(f=>f.type==='road'&&!f.bridge&&!f.tunnel&&!f.layer)){
   for(let i=1;i<f.points.length;i++)roads.push({a:f.points[i-1],b:f.points[i],w:f.width/2});
  }
- const distRoad=(x,z)=>{let d=Infinity;for(const r of roads)d=Math.min(d,segmentDistance(x,z,r.a,r.b)-r.w);return d;};
+ const cells=new Map(),cell=64;
+ for(const r of roads){const m=r.w+24;for(let a=Math.floor((Math.min(r.a[0],r.b[0])-m)/cell);a<=Math.floor((Math.max(r.a[0],r.b[0])+m)/cell);a++)for(let b=Math.floor((Math.min(r.a[1],r.b[1])-m)/cell);b<=Math.floor((Math.max(r.a[1],r.b[1])+m)/cell);b++){const k=a+','+b;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(r);}}
+ const distRoad=(x,z)=>{let d=Infinity;for(const r of cells.get(Math.floor(x/cell)+','+Math.floor(z/cell))||[])d=Math.min(d,segmentDistance(x,z,r.a,r.b)-r.w);return d;};
  function bounded(x,z,r){return x>b.minX+r&&x<b.maxX-r&&z>b.minZ+r&&z<b.maxZ-r;}
  function clear(x,z,r,ignore=null){
   if(!bounded(x,z,r)||distRoad(x,z)<r)return false;
