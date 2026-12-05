@@ -20,4 +20,23 @@ try{
  await page.screenshot({path:'map-reports/street.png'});
  const n=await page.evaluate(()=>window.__survey.metrics().frames);await page.locator('#grid').click();await page.waitForFunction(n=>window.__survey.metrics().frames>n,n);
  assert.match(await page.locator('#grid').textContent(),/on/);assert.deepEqual(errors,[]);
+ await page.locator('#walk').click();
+ const start=await page.evaluate(()=>window.__survey.walk.state());
+ assert.ok(start.walking&&start.valid);
+ const result=await page.evaluate(()=>{
+  const w=window.__survey.walk,p=w.state();
+  w.step(-Math.sin(p.yaw)*8,-Math.cos(p.yaw)*8);
+  const moved=w.state();w.step(Math.cos(p.yaw)*18,-Math.sin(p.yaw)*18);
+  return {start:p,moved,edge:w.state(),segments:w.segments};
+ });
+ assert.ok(result.moved.distance>=7.9&&result.moved.valid);
+ assert.ok(result.edge.valid);
+ const frame=await page.evaluate(()=>window.__survey.metrics().frames);
+ await page.waitForFunction(n=>window.__survey.metrics().frames>n,frame);
+ await page.screenshot({path:'map-reports/walker.png'});
+ await fs.writeFile('map-reports/walker-audit.json',JSON.stringify(result,null,2));
+ console.log('Walk audit',JSON.stringify(result));
+ assert.deepEqual(errors,[]);
+ await page.locator('#fit').click();
+ assert.equal(await page.evaluate(()=>window.__survey.walk.state().walking),false);
 }finally{await browser.close();}
