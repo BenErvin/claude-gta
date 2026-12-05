@@ -3,7 +3,7 @@ import hashlib, json, pathlib, urllib.request, urllib.parse, time
 ROOT=pathlib.Path("map-preview/realism")
 ROOT.mkdir(parents=True,exist_ok=True)
 UA="BiscayneDrift/1.2 (https://github.com/BenErvin/claude-gta)"
-ASSETS={"road":"asphalt_01","wall":"white_plaster_02","paver":"concrete_pavers","grass":"leafy_grass","sand":"coast_sand_01","cloth":"cotton_jersey"}
+ASSETS={"road":"asphalt_01","wall":"white_plaster_02","paver":"square_concrete_pavers","grass":"leafy_grass","sand":"coast_sand_01","cloth":"cotton_jersey"}
 SKY="kloofendal_48d_partly_cloudy_puresky"
 def fetch(url,limit):
     for attempt in range(3):
@@ -29,12 +29,15 @@ def save(asset,kind,record,name):
     if not data: raise ValueError("Empty asset")
     (ROOT/name).write_bytes(data)
     records.append({"file":name,"asset":asset,"map":kind,"url":url,"license":"CC0-1.0","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
-    print("Asset",name,len(data))
+    print("Asset",name,len(data),flush=True)
 for key,asset in ASSETS.items():
     m=metadata(asset)
     for kind in ("diff","nor_gl","rough"):
         # Exact 1K map; format is selected from the provider metadata.
-        formats=m[kind]["1k"]
+        aliases={"diff":("Diffuse","diff","Color"),"nor_gl":("nor_gl",),"rough":("Rough","rough","Roughness")}
+        channel=next((m[a] for a in aliases[kind] if a in m),None)
+        if channel is None: raise ValueError(f"{asset}: missing {kind}; available keys: {list(m)}")
+        formats=channel["1k"]
         ext=next(e for e in ("jpg","png") if e in formats)
         save(asset,kind,formats[ext],key+"-"+kind+"."+ext)
 m=metadata(SKY)
