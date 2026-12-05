@@ -36,7 +36,7 @@ async function main(){
  const scene=new THREE.Scene();scene.background=new THREE.Color(0xb3cdd7);scene.fog=new THREE.FogExp2(0xb3cdd7,.00018);
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
- renderer.clippingPlanes=[new THREE.Plane(new THREE.Vector3(1,0,0),-b.minX),new THREE.Plane(new THREE.Vector3(-1,0,0),b.maxX),new THREE.Plane(new THREE.Vector3(0,0,1),-b.minZ),new THREE.Plane(new THREE.Vector3(0,0,-1),b.maxZ)];
+ renderer.clippingPlanes=[]; // Preserve complete boundary buildings and the ocean horizon.
  const worldClipping=renderer.clippingPlanes;
  const profiler=createProfiler();let lowQuality=false;
  $('quality').onclick=()=>{lowQuality=!lowQuality;renderer.setPixelRatio(lowQuality?1:Math.min(devicePixelRatio||1,1.5));$('quality').textContent=lowQuality?'Resolution: economy':'Resolution: high';dirty=true;};
@@ -52,6 +52,12 @@ async function main(){
  materials.tagged.color.set(0xffffff);materials.estimate.color.set(0xe8dcca);materials.road.color.set(0x757b81);materials.path.color.set(0xffffff);materials.park.color.set(0xffffff);materials.beach.color.set(0xffffff);
  const retro=createRetroArt(renderer,scene,materials);sun.intensity=1.45;hemi.intensity=1.1;scene.fog.density=.00075;
  const landMask=createLandMask(map),landRender=renderLandMask(scene,landMask,materials);
+ const ocean=new THREE.Mesh(new THREE.PlaneGeometry(14000,14000),materials.water.clone());ocean.rotation.x=-Math.PI/2;ocean.position.y=-.15;scene.add(ocean);
+ // Decorative coastal skirt, extending only land intervals at the surveyed boundary.
+ const fringe=[];for(const r of landMask.rows()){if(!r.land)continue;for(const [edge,a,c] of [['west',r.minX,b.minX],['east',r.maxX,b.maxX],['north',r.minZ,b.minZ],['south',r.maxZ,b.maxZ]]){if(Math.abs(a-c)>7)continue;const horizontal=edge==='north'||edge==='south',sign=edge==='west'||edge==='north'?-1:1;const lo=horizontal?r.minX:r.minZ,hi=horizontal?r.maxX:r.maxZ;const extent=t=>65+20*Math.sin(t*.023)+12*Math.cos(t*.057);const p=(t,d)=>horizontal?[t,-.035,c+sign*d]:[c+sign*d,-.035,t];fringe.push(...p(lo,0),...p(hi,0),...p(lo,extent(lo)),...p(hi,0),...p(hi,extent(hi)),...p(lo,extent(lo)));}}
+ if(fringe.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(fringe,3));g.computeVertexNormals();g.setAttribute('uv',new THREE.BufferAttribute(surfaceUV(g.attributes.position.array,g.attributes.normal.array),2));const m=materials.ground.clone();m.side=THREE.DoubleSide;scene.add(new THREE.Mesh(g,m));}
+ materials.path.polygonOffset=true;materials.path.polygonOffsetFactor=-2;materials.path.polygonOffsetUnits=-4;
+
  const groups=new Map(),report={buildings:0,groundRoadWays:0,bridgeWays:0,tunnelWays:0,surfacePolygons:0,coastlines:0,failed:[],geometryBatches:0};
  function batch(key,geo,tint=null){
    const g=geo.index?geo.toNonIndexed():geo;
@@ -70,7 +76,7 @@ async function main(){
    g.rotateX(-Math.PI/2);return g;
  }
  function strip(f){
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(roadTriangles(f.points,f.width/2),3));g.computeVertexNormals();return g;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(roadTriangles(f.points,f.width/2,['footway','steps','path','cycleway','pedestrian'].includes(f.class)?.085:.05),3));g.computeVertexNormals();return g;
  }
  const roadWalk=createWalkSpace(map,.32,undefined,{landscape:true}),roadDrive=createWalkSpace(map,2.2,DRIVE_CLASSES);
  const solids=[];
@@ -225,7 +231,7 @@ async function main(){
  detail.focus(target.x,target.z,walking||driving);landscape.focus(target.x,target.z,walking||driving);
  if(driving){target.set(car.x,1.1,car.z);carModel.position.set(car.x,.06,car.z);carModel.rotation.y=car.yaw;vehicleModels[vehicleChoice].animate((car.distance-previousWheelDistance)*Math.sign(car.speed||1),steeringVisual);previousWheelDistance=car.distance;textIf($('speed'),Math.round(Math.abs(car.speed)*3.6)+' km/h');}else textIf($('speed'),'');
  if(walking){target.set(player.x,1.12,player.z);avatar.position.set(player.x,.1,player.z);avatar.rotation.y=player.yaw;character.animate(walkDistance*6,keys.size?1:0);}
- target.x=THREE.MathUtils.clamp(target.x,b.minX,b.maxX);target.z=THREE.MathUtils.clamp(target.z,b.minZ,b.maxZ);camera.position.set(target.x+Math.sin(angle)*Math.cos(elevation)*radius,target.y+Math.sin(elevation)*radius,target.z+Math.cos(angle)*Math.cos(elevation)*radius);if(walking||driving){const desired=camera.position.clone();for(let t=.2;t<=1;t+=.1){const p=target.clone().lerp(desired,t);if(walk.blocked(p.x,p.z)){camera.position.copy(target).lerp(desired,Math.max(.12,t-.14));break;}}}camera.lookAt(target);if(shadows){const key=Math.floor(target.x/16)+','+Math.floor(target.z/16)+','+lightMode;if(key!==lastShadowKey){lastShadowKey=key;const [sx,sy,sz]=dayModes[lightMode].position;sun.target.position.set(target.x,0,target.z);sun.position.set(target.x+sx,sy,target.z+sz);sun.target.updateMatrixWorld();renderer.shadowMap.needsUpdate=true;}}renderFrame(scene,camera,now,start,walking||driving);dirty=false;}else profiler.record(now,0,false);
+ target.x=THREE.MathUtils.clamp(target.x,b.minX,b.maxX);target.z=THREE.MathUtils.clamp(target.z,b.minZ,b.maxZ);camera.position.set(target.x+Math.sin(angle)*Math.cos(elevation)*radius,target.y+Math.sin(elevation)*radius,target.z+Math.cos(angle)*Math.cos(elevation)*radius);if(walking||driving){const desired=camera.position.clone();for(let t=.2;t<=1;t+=.1){const p=target.clone().lerp(desired,t);if(walk.blocked(p.x,p.z)){camera.position.copy(target).lerp(desired,Math.max(.12,t-.14));break;}}}camera.lookAt(target);ocean.position.x=Math.round(camera.position.x/128)*128;ocean.position.z=Math.round(camera.position.z/128)*128;if(shadows){const key=Math.floor(target.x/16)+','+Math.floor(target.z/16)+','+lightMode;if(key!==lastShadowKey){lastShadowKey=key;const [sx,sy,sz]=dayModes[lightMode].position;sun.target.position.set(target.x,0,target.z);sun.position.set(target.x+sx,sy,target.z+sz);sun.target.updateMatrixWorld();renderer.shadowMap.needsUpdate=true;}}renderFrame(scene,camera,now,start,walking||driving);dirty=false;}else profiler.record(now,0,false);
  if($('diagnostics').open&&now-lastDiagnostic>500){lastDiagnostic=now;const p=profiler.summary();textIf($('diagnostic-text'),JSON.stringify({...p,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,drawCalls:renderer.info.render.calls},null,2));}
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' buildings · free movement on approximate land terrain · '+report.failed.length+' geometry errors';
