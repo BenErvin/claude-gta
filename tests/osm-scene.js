@@ -97,4 +97,22 @@ try{
  await fs.writeFile('map-reports/population-audit.json',JSON.stringify(population,null,2));
  console.log('Population audit',JSON.stringify(population));
  assert.deepEqual(errors,[]);
+ const traffic=await page.evaluate(()=>{
+  const t=window.__survey.traffic,before=t.state();
+  for(let i=0;i<120;i++)t.tick(1/60,[]);
+  const after=t.state();
+  const moved=after.filter((a,i)=>!a.stationary&&Math.hypot(a.x-before[i].x,a.z-before[i].z)>.1).length;
+  const parkedStable=after.every((a,i)=>!a.stationary||(a.x===before[i].x&&a.z===before[i].z));
+  const c=after.find(a=>!a.stationary);let yields=false;
+  if(c){t.tick(.1,[c]);const n=t.state().find(a=>a.id===c.id);yields=n.x===c.x&&n.z===c.z;}
+  return {report:t.report(),valid:t.valid(),moved,parkedStable,yields};
+ });
+ assert.ok(traffic.report.moving>0&&traffic.report.parked>0);
+ assert.ok(traffic.report.vehicles<=32);
+ assert.ok(traffic.moved>=traffic.report.moving*.8);
+ assert.ok(traffic.valid&&traffic.parkedStable&&traffic.yields);
+ await page.screenshot({path:'map-reports/ambient-traffic.png'});
+ await fs.writeFile('map-reports/traffic-audit.json',JSON.stringify(traffic,null,2));
+ console.log('Traffic audit',JSON.stringify(traffic));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
