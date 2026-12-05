@@ -1,0 +1,122 @@
+name: Metro 0.10 — offline extract verification
+on:
+  push:
+    branches: [dev-metro-0.10]
+    paths: ['.github/workflows/metro-extract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: metro-extract
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify geographic and tile contracts
+        run: |
+          node --test tests/osm-normalize.test.js tests/metro-contract.test.js tests/tile-store.test.js
+          python3 tools/test_xml_to_ways.py
+      - name: Download one prebuilt Miami OSM extract
+        run: |
+          mkdir -p snapshot
+          curl -fsSL --retry 1 --retry-delay 15 --max-time 180 https://download.bbbike.org/osm/bbbike/Miami/Miami.osm.pbf -o snapshot/miami.osm.pbf
+          test "$(wc -c < snapshot/miami.osm.pbf)" -gt 1000000
+          python3 - <<'PY'
+          import hashlib,json,datetime,pathlib
+          p=pathlib.Path('snapshot/miami.osm.pbf')
+          pathlib.Path('snapshot/provenance.json').write_text(json.dumps({'url':'https://download.bbbike.org/osm/bbbike/Miami/Miami.osm.pbf','retrievedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size},indent=2))
+          PY
+      - name: Clip and convert complete OSM ways
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y osmium-tool
+          osmium extract --bbox=-80.238,25.704,-80.110,25.818 --strategy=complete_ways snapshot/miami.osm.pbf -o snapshot/clipped.osm.pbf
+          osmium tags-filter snapshot/clipped.osm.pbf w/highway w/building w/natural=coastline,water,beach w/waterway=riverbank w/leisure=park -o snapshot/features.osm.pbf
+          osmium cat snapshot/features.osm.pbf -f osm -o snapshot/features.osm
+          python3 tools/xml_to_ways.py snapshot/features.osm snapshot/ways.json
+          node tools/pack-extract.js snapshot/ways.json snapshot/provenance.json
+      - name: Prepare local Three.js distribution
+        run: |
+          npm install --no-audit --no-fund
+          mkdir -p metro-preview/vendor
+          cp node_modules/three/build/three.module.js node_modules/three/build/three.core.js metro-preview/vendor/
+          cp node_modules/three/LICENSE metro-preview/vendor/THREE-LICENSE.txt
+      - run: npx playwright install --with-deps chromium
+      - name: Verify district transitions and tile resource bounds
+        run: |
+          python3 -m http.server 4185 --bind 127.0.0.1 --directory metro-preview >/tmp/metro-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4185/ >/dev/null && break; sleep 1; done
+          node tests/metro-browser.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metro-extract-preview
+          path: metro-preview/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metro-extract-audit
+          path: |
+            metro-reports/
+            metro-preview/data/audit.json
+            snapshot/provenance.json
+          if-no-files-found: ignore
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/dev-metro-0.10'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: publish-south-beach-driving-preview
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: metro-extract-preview
+          path: ${{ runner.temp }}/verified-metro
+      - name: Publish only validated survey files
+        env:
+          SNAPSHOT: ${{ runner.temp }}/verified-metro
+        run: |
+          python3 - <<'PY'
+          import os,json,re,shutil
+          from pathlib import Path
+          source=Path(os.environ['SNAPSHOT'])
+          idx=json.loads((source/'data/index.json').read_text())
+          audit=json.loads((source/'data/audit.json').read_text())
+          assert audit['passed'] and audit['uniqueFeatures']==idx['uniqueFeatures']
+          allowed={'DATA-LICENSE.md','index.html','metro.js','tile-store.js','data/index.json','data/audit.json','data/raw/metro-ways.json','vendor/three.core.js','vendor/three.module.js','vendor/THREE-LICENSE.txt'}
+          for v in idx['tiles'].values():
+              assert re.fullmatch(r'tiles/-?\d+_-?\d+\.json',v['file'])
+              allowed.add('data/'+v['file'])
+          actual={str(p.relative_to(source)) for p in source.rglob('*') if p.is_file()}
+          assert actual==allowed,(actual-allowed,allowed-actual)
+          dest=Path('preview-0.10metro')
+          for rel in sorted(allowed):
+              p=source/rel
+              assert not p.is_symlink()
+              q=dest/rel
+              if q.exists():
+                  assert p.read_bytes()==q.read_bytes(),f'Existing preview differs: {rel}'
+              else:
+                  q.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,q)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- preview-0.10metro/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Publish verified metro geographic survey 0.10'
+          git push origin HEAD:main
