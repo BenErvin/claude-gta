@@ -50,5 +50,6 @@ export function addStreetQuality(scene,map,segments,spawn,land,materials,existin
  prop(3,new THREE.BoxGeometry(.45,.45,.06),yellow,2.15,1,1);
  prop(4,new THREE.BoxGeometry(1.2,.12,.42),dark,.48,1,1);
  prop(4,new THREE.BoxGeometry(.85,.44,.12),silver,.22,1,1);
- return {report:{...plan.report,furniture:furniture.length},valid:plan.valid};
+ const wear=plan.paving.filter((p,i)=>Math.abs(Math.floor(p.x/80)*13+Math.floor(p.z/80)*7+i)%11===0).map((p,i)=>({...p,y:.145,w:.12+(i%4)*.08,l:.22+(i%5)*.15,yaw:p.yaw+i*.7}));batch(wear,new THREE.BoxGeometry(1,.002,1),new THREE.MeshLambertMaterial({color:0x77766c,transparent:true,opacity:.35,depthWrite:false}),1);
+ return {report:{...plan.report,wear:wear.length,furniture:furniture.length},valid:plan.valid};
 }
