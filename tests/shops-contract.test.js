@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createShops,findShopSites} from '../map-preview/shops.js';
+const sites=[{id:'coffee',x:0,z:0},{id:'books',x:5,z:0}];
+test('proximity and purchases preserve credits, stock and inventory',()=>{const s=createShops(sites,10);assert.equal(s.open('coffee',{x:10,z:0}),false);assert.equal(s.buy('espresso').ok,false);assert.equal(s.open('coffee',{x:0,z:0}),true);assert.equal(s.buy('espresso').ok,true);assert.equal(s.state().balance,6);assert.equal(s.buy('pastry').ok,true);assert.equal(s.state().balance,0);assert.equal(s.buy('espresso').ok,false);assert.equal(s.state().inventory.espresso,1);assert.equal(s.state().stores[0].items[0].stock,7);s.close();assert.equal(s.state().active,null);});
+test('stock cannot become negative and invalid items do not charge',()=>{const s=createShops(sites,100);s.open('coffee',{x:0,z:0});for(let i=0;i<8;i++)assert.equal(s.buy('espresso').ok,true);assert.equal(s.buy('espresso').ok,false);assert.equal(s.buy('unknown').ok,false);assert.equal(s.state().balance,68);});
+test('shop approach points must be supported',()=>{const signs=[{id:'x',brand:0,x:5,z:5},{id:'y',brand:2,x:25,z:5}];const routes=[{a:[0,0],b:[40,0]}];const r=findShopSites(signs,routes,(x,z)=>x<10&&z===0);assert.equal(r.length,1);assert.equal(r[0].x,5);assert.equal(r[0].z,0);});
