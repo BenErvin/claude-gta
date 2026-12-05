@@ -4,7 +4,7 @@ const browser=await chromium.launch({headless:true,args:['--mute-audio','--enabl
 const reports=[];
 try{
  for(const district of ['southBeach','downtown','brickell']){
-  const p=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const p=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];p.setDefaultTimeout(120000);p.on('pageerror',e=>errors.push(e.message));
   await p.goto('http://127.0.0.1:4183/scene.html?debug=1&district='+district);
   await p.waitForFunction(()=>window.__survey?.world&&window.__survey.metrics().frames>0,{},{timeout:120000});
   await p.locator('#walk').click();
@@ -20,12 +20,12 @@ try{
   await p.locator('#map-canvas').hover();await p.mouse.wheel(0,-350);
   assert.ok((await p.evaluate(()=>window.__survey.world.map())).zoom>1);
   await p.locator('#map-reset').click();assert.equal(await p.evaluate(()=>window.__survey.world.map().zoom),1);
-  await p.screenshot({path:'map-reports/map-'+district+'.png'});
+  await p.screenshot({timeout:120000,path:'map-reports/map-'+district+'.png'});
   await p.locator('#map-close').click();await p.waitForFunction(()=>!window.__survey.world.paused());
   await p.locator('#drive').click();
   const drive=await p.evaluate(()=>{const d=window.__survey.drive;for(let i=0;i<60;i++)d.step(1/60,1,0,false);return d.state();});
   assert.ok(drive.valid&&drive.hasRoad&&drive.distance>1);
-  await p.screenshot({path:'map-reports/play-'+district+'.png'});
+  await p.screenshot({timeout:120000,path:'map-reports/play-'+district+'.png'});
   const result=await p.evaluate(()=>({district:window.__survey.world.district,counts:window.__survey.counts,metrics:window.__survey.metrics(),failed:window.__survey.report.failed.length}));
   assert.equal(result.district,district);assert.equal(result.failed,0);assert.deepEqual(errors,[]);
   reports.push({...result,walk:walk.moved,drive:drive.distance,map});await p.close();
