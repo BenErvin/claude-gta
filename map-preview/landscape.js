@@ -24,8 +24,8 @@ function shrubGeometry(){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
 }
-export function addLandscape(scene,map,spawn,palms,furniture){
- const plan=planLandscape(map,spawn,palms,furniture),dummy=new THREE.Object3D();
+export function addLandscape(scene,map,spawn,palms,furniture,land=null){
+ const plan=planLandscape(map,spawn,palms,furniture,2400,land),dummy=new THREE.Object3D();
  const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.93});
  const geom={grass:grassGeometry(false),dune:grassGeometry(true),shrub:shrubGeometry()};
  const meshes=[];
