@@ -25,5 +25,5 @@ export function addStreetDetails(scene,map,spawn,palms){
  ];
  for(const [type,g,m,x,y,z] of pieces){const ps=plan.props.filter(p=>p.type===type);if(!ps.length){g.dispose();continue;}
   const mesh=new THREE.InstancedMesh(g,m,ps.length);for(let i=0;i<ps.length;i++){const p=ps[i],co=Math.cos(p.yaw),si=Math.sin(p.yaw);dummy.position.set(p.x+x*co+z*si,y+.02,p.z-x*si+z*co);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(1,1,1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);}mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);}
- return {report:plan.report,valid:plan.valid,setNight(n){glow.emissiveIntensity=n?2.2:0;},signs:plan.signs};
+ return {report:plan.report,valid:plan.valid,setNight(n){glow.emissiveIntensity=n?2.2:0;},signs:plan.signs,props:plan.props.map(p=>({...p}))};
 }
