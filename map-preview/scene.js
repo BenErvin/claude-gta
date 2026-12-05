@@ -95,7 +95,7 @@ async function main(){
  allowed.add(new THREE.Mesh(wg,wm));allowed.visible=false;scene.add(allowed);
  const character=createRetroCharacter(0),avatar=character.root;
  avatar.visible=false;scene.add(avatar);
- const vehicleModels=[createVehicle(0,0x337d87),createVehicle(1,0xa75c4c),createVehicle(2,0x727f8e)];
+ const vehicleModels=[createVehicle(0,0x337d87),createVehicle(1,0xa75c4c),createVehicle(2,0x727f8e),createVehicle(3,0xd39b43),createVehicle(4,0xbcc2aa)];
  let vehicleChoice=0,carModel=vehicleModels[0].root,previousWheelDistance=0,steeringVisual=0;
  for(const v of vehicleModels){v.root.visible=false;scene.add(v.root);}
  report.realism=realism.report;
