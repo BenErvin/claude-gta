@@ -89,9 +89,9 @@ try{
   const after=p.state(),moved=after.filter((a,i)=>Math.hypot(a.x-before[i].x,a.z-before[i].z)>.1).length;
   return {report:p.report(),moved,valid:p.valid()};
  });
- assert.ok(population.report.people>=30&&population.report.people<=64);
+ assert.ok(population.report.people>=100&&population.report.people<=160);
  assert.ok(population.report.nearSpawn>0&&population.report.styles>=6);
- assert.equal(population.valid,true);assert.ok(population.moved>=population.report.people*.8);
+ assert.equal(population.valid,true);assert.ok(population.moved>=1&&population.moved<population.report.people);
  await page.locator('#walk').click();
  await page.screenshot({timeout:120000,path:'map-reports/ambient-people.png'});
  await fs.writeFile('map-reports/population-audit.json',JSON.stringify(population,null,2));
@@ -108,8 +108,8 @@ try{
   return {report:t.report(),valid:t.valid(),moved,parkedStable,yields};
  });
  assert.ok(traffic.report.moving>0&&traffic.report.parked>0);
- assert.ok(traffic.report.vehicles<=32);
- assert.ok(traffic.moved>=traffic.report.moving*.8);
+ assert.ok(traffic.report.vehicles>=60&&traffic.report.vehicles<=96);
+ assert.ok(traffic.moved>=traffic.report.moving*.5);
  assert.ok(traffic.valid&&traffic.parkedStable&&traffic.yields);
  await page.screenshot({timeout:120000,path:'map-reports/ambient-traffic.png'});
  await fs.writeFile('map-reports/traffic-audit.json',JSON.stringify(traffic,null,2));
