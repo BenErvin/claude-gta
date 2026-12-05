@@ -18,6 +18,7 @@ import {loadRealism} from './realism.js';
 import {addLandscape} from './landscape.js';
 import {createLandMask,createFreeSpace} from './free-terrain.js';
 import {renderLandMask} from './terrain-render.js';
+import {addStreetQuality} from './street-quality.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
 async function main(){
@@ -25,7 +26,7 @@ async function main(){
  const districtLabels={southBeach:'South Beach',downtown:'Downtown',brickell:'Brickell'};
  const districtPath=district==='southBeach'?'./data/map.json':'./data/districts/'+district+'.json';
  $('district-select').value=district;$('district-select').onchange=e=>{const next=e.target.value;if(Object.hasOwn(districtLabels,next))location.href='./scene.html?district='+next;};
- $('world-title').textContent='BISCAYNE DRIFT · '+districtLabels[district].toUpperCase()+' · FREE ROAM 1.4 DEV';
+ $('world-title').textContent='BISCAYNE DRIFT · '+districtLabels[district].toUpperCase()+' · STREET QUALITY 1.5 DEV';
  if(district!=='southBeach'){$('source-link').href='./data/districts/provenance.json';$('source-link').textContent='District extract provenance';}
  const res=await fetch(districtPath);if(!res.ok)throw Error('Map data HTTP '+res.status);
  const map=await res.json(),b=map.extent;
@@ -46,7 +47,7 @@ async function main(){
  const surfaces=applySurfaceMaps(materials,renderer);let textured=true;
  status.textContent='Loading photographic materials and sky lighting…';
  const realism=await loadRealism(renderer,scene);realism.apply(materials,true);
- materials.tagged.color.set(0xffffff);materials.estimate.color.set(0xe8dcca);materials.road.color.set(0xffffff);materials.path.color.set(0xffffff);materials.park.color.set(0xffffff);materials.beach.color.set(0xffffff);
+ materials.tagged.color.set(0xffffff);materials.estimate.color.set(0xe8dcca);materials.road.color.set(0x757b81);materials.path.color.set(0xffffff);materials.park.color.set(0xffffff);materials.beach.color.set(0xffffff);
  sun.intensity=2.1;hemi.intensity=.65;renderer.toneMappingExposure=.95;
  const landMask=createLandMask(map),landRender=renderLandMask(scene,landMask,materials);
  const groups=new Map(),report={buildings:0,groundRoadWays:0,bridgeWays:0,tunnelWays:0,surfacePolygons:0,coastlines:0,failed:[],geometryBatches:0};
@@ -121,6 +122,7 @@ async function main(){
  const traffic=addTraffic(scene,map,spawn);report.traffic=traffic.report();
  const streets=addStreetDetails(scene,map,spawn,detail.palms);report.streets=streets.report;report.surfaceTextures=surfaces.textureCount;report.textureBaseBytes=surfaces.textureBaseBytes;
  const landscape=addLandscape(scene,map,spawn,detail.palms,streets.props,landMask.land);report.landscape=landscape.report;
+ const streetQuality=addStreetQuality(scene,map,walk.segments,spawn,landMask.land,materials,[...detail.palms,...streets.props]);report.streetQuality=streetQuality.report;
  for(const p of detail.palms)solids.push({x:p.x,z:p.z,r:.19});
  for(const p of streets.props)solids.push({x:p.x,z:p.z,r:p.type==='bench'?.55:p.type==='lamp'?.11:.28});
  report.terrain.solidProps=solids.length;
@@ -221,7 +223,13 @@ async function main(){
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' buildings · free movement on approximate land terrain · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,here:driveHere,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured},shops:{state:shops.state,visit:visitShop,enter:enterShop,leave:leaveShop,room:()=>activeRoom?{...activeRoom.walker.state(),colliders:activeRoom.walker.colliders}:null,indoorStep},models:{report:report.models,selected:()=>vehicleModels[vehicleChoice].profile},courier:{state:courier.state,points:courier.points},performance:{summary:profiler.summary,reset:profiler.reset,quality:()=>lowQuality?'economy':'high'},world:{district,map:mapUI.stats,paused:mapUI.isOpen,terrain:{report:report.terrain,land:landMask.land,walkable:walk.valid,drivable:driveSpace.valid,road:(x,z)=>physics.hasRoad(x,z),surface:landMask.surface}},realism:{report:realism.report,environment:()=>!!scene.environment,photographic:()=>!!materials.road.normalMap&&!!materials.road.roughnessMap,shadows:()=>shadows},landscape:{report:landscape.report,valid:landscape.valid,walkable:(x,z)=>walk.onLandscape(x,z)&&walk.valid(x,z),overlayVisible:()=>allowed.visible}};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,here:driveHere,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured},shops:{state:shops.state,visit:visitShop,enter:enterShop,leave:leaveShop,room:()=>activeRoom?{...activeRoom.walker.state(),colliders:activeRoom.walker.colliders}:null,indoorStep},models:{report:report.models,selected:()=>vehicleModels[vehicleChoice].profile},courier:{state:courier.state,points:courier.points},performance:{summary:profiler.summary,reset:profiler.reset,quality:()=>lowQuality?'economy':'high'},streetQuality:{report:streetQuality.report,valid:streetQuality.valid},world:{district,map:mapUI.stats,paused:mapUI.isOpen,terrain:{report:report.terrain,land:landMask.land,walkable:walk.valid,drivable:driveSpace.valid,road:(x,z)=>physics.hasRoad(x,z),surface:landMask.surface}},realism:{report:realism.report,environment:()=>!!scene.environment,photographic:()=>!!materials.road.normalMap&&!!materials.road.roughnessMap,shadows:()=>shadows},landscape:{report:landscape.report,valid:landscape.valid,walkable:(x,z)=>walk.onLandscape(x,z)&&walk.valid(x,z),overlayVisible:()=>allowed.visible}};
+  const debug=new URLSearchParams(location.search).get('debug')==='1';
+ const setHUD=compact=>{document.body.classList.toggle('compact-hud',compact);$('hud-toggle').textContent=compact?'More controls':'Hide controls';};
+ $('hud-toggle').onclick=()=>setHUD(!document.body.classList.contains('compact-hud'));
+ window.addEventListener('keydown',e=>{if(e.key==='F2'){e.preventDefault();setHUD(!document.body.classList.contains('compact-hud'));}});
+ setHUD(!debug);
+ if(!debug){enterWalk();$('shadows').click();}
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
