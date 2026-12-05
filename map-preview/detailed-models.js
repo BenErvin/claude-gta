@@ -75,10 +75,14 @@ export function cabin(profile){
 export function createVehicle(style=0,color=0x337d87){
  const profile=VEHICLE_PROFILES[style%VEHICLE_PROFILES.length],root=new THREE.Group();
  const body=new THREE.MeshPhongMaterial({color,shininess:56,specular:0xb6b3a2,side:THREE.DoubleSide}),glass=new THREE.MeshPhongMaterial({color:0x30485d,shininess:80,specular:0x9eaebd,side:THREE.DoubleSide}),rubber=standard(0x242728),trim=new THREE.MeshStandardMaterial({color:0xbfc6c6,metalness:.66,roughness:.35}),front=standard(0xf5e4c2),rear=standard(0xba3433),black=standard(0x263137);
- mesh(shell(profile),body,root);mesh(cabin(profile),glass,root);
+ mesh(shell(profile),body,root);mesh(cabin(profile.open?{cabin:profile.cabin.slice(0,2)}:profile),glass,root);
  const [a,b]=profile.cabin.slice(1,3);
- mesh(new THREE.BoxGeometry(Math.min(a[2],b[2])*1.9,.055,Math.abs(b[0]-a[0])),body,root,0,(a[1]+b[1])/2+.014,(a[0]+b[0])/2);
+ if(!profile.open)mesh(new THREE.BoxGeometry(Math.min(a[2],b[2])*1.9,.055,Math.abs(b[0]-a[0])),body,root,0,(a[1]+b[1])/2+.014,(a[0]+b[0])/2);
  const box=(w,h,d,m,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),m,root,x,y,z);
+ if(profile.open){
+  for(const x of [-.32,.32]){box(.45,.14,.46,black,x,.88,.13);const seat=box(.43,.37,.14,black,x,1.04,.36);seat.rotation.x=-.12;box(.25,.12,.12,black,x,1.27,.38);}
+  box(1.26,.10,.28,black,0,.89,-.61);box(1.24,.045,.05,trim,0,1.255,-.42);box(1.30,.08,.12,black,0,.9,.82);
+ }
  box(1.35,.13,.06,black,0,.56,-2);box(.5,.13,.055,trim,0,.59,2);
  for(const x of [-.56,.56]){box(.34,.12,.08,front,x,.70,-1.98);box(.30,.12,.08,rear,x,.72,1.98);}
  for(const sign of [-1,1]){
