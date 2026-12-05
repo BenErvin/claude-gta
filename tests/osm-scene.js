@@ -41,4 +41,24 @@ try{
  assert.deepEqual(errors,[]);
  await page.locator('#fit').click();
  assert.equal(await page.evaluate(()=>window.__survey.walk.state().walking),false);
+ const drive=await page.evaluate(()=>{
+   const s=window.__survey,d=s.drive,frameBefore=s.metrics().frames;
+   d.enter();const start=d.state();
+   for(let i=0;i<100;i++)d.step(1/60,1,0,false);
+   const moved=d.state();
+   for(let i=0;i<45;i++)d.step(1/60,0,0,true);
+   return {start,moved,braked:d.state(),physics:s.physics.report,segments:d.segments,frameBefore};
+ });
+ await fs.writeFile('map-reports/drive-audit.json',JSON.stringify(drive,null,2));
+ console.log('Drive audit',JSON.stringify(drive));
+ assert.ok(drive.start.driving&&drive.start.valid&&drive.start.hasRoad);
+ assert.ok(drive.moved.distance>2&&drive.moved.valid&&drive.moved.hasRoad);
+ assert.ok(Math.abs(drive.braked.speed)<.1&&drive.braked.valid);
+ assert.ok(drive.physics.wallMeshes>0&&drive.physics.roadMeshes>0);
+ await page.waitForFunction(n=>window.__survey.metrics().frames>n,drive.frameBefore);
+ await page.screenshot({path:'map-reports/driver.png'});
+ const exited=await page.evaluate(()=>window.__survey.drive.exit());
+ if(exited){assert.equal(await page.evaluate(()=>window.__survey.walk.state().valid),true);}
+ else{await page.locator('#walk').click();assert.equal(await page.evaluate(()=>window.__survey.walk.state().valid),true);}
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
