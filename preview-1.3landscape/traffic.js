@@ -1,0 +1,42 @@
+// Fictional ambient traffic; bounded route loops, not a traffic-law or rigid-body simulation.
+import {createWalkSpace} from './walk.js';
+import {DRIVE_CLASSES} from './terrain.js';
+export function createTraffic(map,spawn,{moving=20,parked=12}={}){
+ const space=createWalkSpace(map,2.2,DRIVE_CLASSES);
+ const candidates=[];
+ for(const s of space.segments){
+  if(s.len<38||s.w<2.7)continue;
+  const dx=(s.b[0]-s.a[0])/s.len,dz=(s.b[1]-s.a[1])/s.len;
+  const len=Math.min(70,s.len-8),start=(s.len-len)/2;
+  const a={x:s.a[0]+dx*start,z:s.a[1]+dz*start};
+  const at=t=>({x:a.x+dx*t,z:a.z+dz*t});
+  const samples=Array.from({length:Math.ceil(len/.75)+1},(_,i)=>at(Math.min(len,i*.75)));
+  if(!samples.every(p=>space.valid(p.x,p.z)&&Math.hypot(p.x-spawn.x,p.z-spawn.z)>25))continue;
+  const p=at(len/2);
+  candidates.push({a,dx,dz,len,id:s.id,dist:Math.hypot(p.x-spawn.x,p.z-spawn.z),samples});
+ }
+ candidates.sort((a,b)=>a.dist-b.dist);
+ const selected=[],cars=[];
+ for(const r of candidates){
+  if(cars.length>=moving+parked)break;
+  // Keep separate route envelopes, so the ambient cars do not cross one another.
+  if(selected.some(q=>q.samples.some(a=>r.samples.some(b=>Math.hypot(a.x-b.x,a.z-b.z)<5.5))))continue;
+  selected.push(r);
+  const i=cars.length,stationary=i%3===2?cars.filter(c=>c.stationary).length<parked:cars.filter(c=>!c.stationary).length>=moving;
+  const t=r.len*(.3+(i*29%40)/100);
+  cars.push({id:i,route:r,t,dir:i%2?1:-1,stationary,speed:stationary?0:2.2+(i%4)*.45,style:i%6,x:r.a.x+r.dx*t,z:r.a.z+r.dz*t,yaw:Math.atan2(-r.dx*(i%2?1:-1),-r.dz*(i%2?1:-1))});
+ }
+ function tick(dt,near=[]){
+  if(!Number.isFinite(dt)||dt<0||dt>.1)throw Error('Invalid traffic step');
+  for(const c of cars){
+   if(c.stationary)continue;
+   if(near.some(p=>Math.hypot(p.x-c.x,p.z-c.z)<7))continue;
+   const r=c.route;let t=c.t+c.dir*c.speed*dt,dir=c.dir;
+   if(t>r.len){t=2*r.len-t;dir=-1;}else if(t<0){t=-t;dir=1;}
+   const x=r.a.x+r.dx*t,z=r.a.z+r.dz*t;
+   if(!space.valid(x,z)||near.some(p=>Math.hypot(p.x-x,p.z-z)<7))continue;
+   c.t=t;c.dir=dir;c.x=x;c.z=z;c.yaw=Math.atan2(-r.dx*dir,-r.dz*dir);
+  }
+ }
+ return {cars,tick,valid:()=>cars.every(c=>space.valid(c.x,c.z)&&[c.x,c.z,c.yaw].every(Number.isFinite)),report:()=>({vehicles:cars.length,moving:cars.filter(c=>!c.stationary).length,parked:cars.filter(c=>c.stationary).length,styles:new Set(cars.map(c=>c.style)).size,nearSpawn:cars.filter(c=>Math.hypot(c.x-spawn.x,c.z-spawn.z)<180).length})};
+}
