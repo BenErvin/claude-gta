@@ -5,7 +5,7 @@ const reports=[];
 try{
  for(const district of ['southBeach','downtown','brickell']){
   const p=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await p.goto('http://127.0.0.1:4183/scene.html?district='+district);
+  await p.goto('http://127.0.0.1:4183/scene.html?debug=1&district='+district);
   await p.waitForFunction(()=>window.__survey?.world&&window.__survey.metrics().frames>0,{},{timeout:120000});
   await p.locator('#walk').click();
   const walk=await p.evaluate(()=>{const w=window.__survey.walk,a=w.state();const moved=w.step(-Math.sin(a.yaw)*3,-Math.cos(a.yaw)*3);return {moved,state:w.state()};});
