@@ -26,7 +26,7 @@ function shrubGeometry(){
 }
 export function addLandscape(scene,map,spawn,palms,furniture,land=null){
  const plan=planLandscape(map,spawn,palms,furniture,2400,land),dummy=new THREE.Object3D();
- const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.93});
+ const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
  const geom={grass:grassGeometry(false),dune:grassGeometry(true),shrub:shrubGeometry()};
  const meshes=[];
  // Chunked instance meshes are culled by the renderer; no district-wide vegetation batch.
@@ -35,7 +35,7 @@ export function addLandscape(scene,map,spawn,palms,furniture,land=null){
  for(const [k,list] of bins){
   const type=k.split(':')[0],mesh=new THREE.InstancedMesh(geom[type],mat,list.length);
   list.forEach((p,i)=>{dummy.position.set(p.x,.025,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
-  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);meshes.push(mesh);
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);const [x,z]=k.split(':')[1].split(',').map(Number);meshes.push({mesh,x:x*64+32,z:z*64+32});
  }
- return {report:{...plan.report,batches:meshes.length},valid:plan.valid,show(value){for(const m of meshes)m.visible=value;}};
+ return {report:{...plan.report,batches:meshes.length},valid:plan.valid,show(value){for(const m of meshes)m.mesh.visible=value;},focus(x,z,active){for(const m of meshes)m.mesh.visible=!active||Math.hypot(x-m.x,z-m.z)<180;}};
 }
