@@ -1,0 +1,37 @@
+import * as THREE from 'three';
+import {planStreetQuality} from './street-quality-plan.js';
+export function addStreetQuality(scene,map,segments,spawn,land,materials,existing){
+ const plan=planStreetQuality(map,segments,spawn,land,existing),dummy=new THREE.Object3D();
+ const paver=materials.path.clone();paver.color.set(0xb8b8ae);paver.roughness=.94;paver.polygonOffset=true;paver.polygonOffsetFactor=-3;paver.polygonOffsetUnits=-6;
+ const curb=new THREE.MeshLambertMaterial({color:0x9b9a92,roughness:.95}),paint=new THREE.MeshLambertMaterial({color:0xe4d2a4,roughness:.83});
+ function batch(list,g,mat,height){
+  if(!list.length)return;
+  const mesh=new THREE.InstancedMesh(g,mat,list.length);
+  list.forEach((p,i)=>{dummy.position.set(p.x,p.y+(mat===paver?.045:mat===curb?.045:0),p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.w,height,p.l);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;scene.add(mesh);
+ }
+ batch(plan.paving,new THREE.BoxGeometry(1,.02,1),paver,1);
+ batch(plan.curbs,new THREE.BoxGeometry(1,.11,1),curb,1);
+ batch(plan.paint,new THREE.BoxGeometry(1,.003,1),paint,1);
+ const foliage=new THREE.MeshLambertMaterial({color:0xffffff,roughness:.9,side:THREE.DoubleSide,vertexColors:true});
+ const vertices=[],colors=[];
+ for(let i=0;i<22;i++){
+  const a=i*2.39996,h=.25+(i%5)*.07,r=.06+(i%7)*.04,x=Math.cos(a)*r,z=Math.sin(a)*r,dx=Math.cos(a),dz=Math.sin(a),w=.04;
+  const v=[[x-dz*w,0,z+dx*w],[x+dz*w,0,z-dx*w],[x+dx*.13,h*.6,z+dz*.13],[x+dx*.35,h,z+dz*.35]];
+  const c=new THREE.Color([0x607f45,0x89a65b,0x426535][i%3]);
+  for(const j of [0,1,2,1,3,2]){vertices.push(...v[j]);colors.push(c.r,c.g,c.b);}
+ }
+ const grass=new THREE.BufferGeometry();grass.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));grass.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));grass.computeVertexNormals();
+ const groundCover=plan.planting.flatMap(p=>[-.45,0,.45].map(d=>({x:p.x+d*Math.sin(p.yaw),z:p.z+d*Math.cos(p.yaw),y:.015,w:1.2,l:1.2,yaw:p.yaw+d})));
+ batch(groundCover,grass,foliage,1);
+ // Low broadleaf landscaping clusters are decorative, not physical fences.
+ const leaves=[],leafColors=[];
+ for(let i=0;i<54;i++){
+  const a=i*2.39996,t=(i+.5)/54,r=.5*Math.sin(Math.PI*t),x=r*Math.cos(a),z=r*Math.sin(a),y=.12+t*.66,l=.16,w=.075;
+  const v=[[x,y,z],[x+Math.cos(a)*l/2-Math.sin(a)*w,y+.045,z+Math.sin(a)*l/2+Math.cos(a)*w],[x+Math.cos(a)*l,y+.07,z+Math.sin(a)*l],[x+Math.cos(a)*l/2+Math.sin(a)*w,y+.045,z+Math.sin(a)*l/2-Math.cos(a)*w]];
+  const c=new THREE.Color([0x456d36,0x6b8a46,0x89a05b][i%3]);for(const j of [0,1,2,0,2,3]){leaves.push(...v[j]);leafColors.push(c.r,c.g,c.b);}
+ }
+ const shrub=new THREE.BufferGeometry();shrub.setAttribute('position',new THREE.Float32BufferAttribute(leaves,3));shrub.setAttribute('color',new THREE.Float32BufferAttribute(leafColors,3));shrub.computeVertexNormals();
+ batch(plan.planting.filter(p=>p.shrub).map(p=>({...p,y:.025,w:1.25,l:1.25})),shrub,foliage,1);
+ return {report:plan.report,valid:plan.valid};
+}
