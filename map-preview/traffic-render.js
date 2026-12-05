@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import {createTraffic} from './traffic.js';
+import {shell,cabin} from './detailed-models.js';
+import {VEHICLE_PROFILES} from './model-motion.js';
 export function addTraffic(scene,map,spawn){
- const sim=createTraffic(map,spawn),n=sim.cars.length,mat=new THREE.MeshStandardMaterial({roughness:.53,metalness:.12});
+ const sim=createTraffic(map,spawn),n=sim.cars.length,mat=new THREE.MeshPhongMaterial({shininess:32,specular:0x777777,side:THREE.DoubleSide});
  const dummy=new THREE.Object3D(),color=new THREE.Color();
  const parts=[
- {g:new THREE.BoxGeometry(1.78,.55,3.95),y:.68,x:0,z:0,paint:true},
- {g:new THREE.BoxGeometry(1.5,.46,1.9),y:1.17,x:0,z:.03,color:0x263c48},
- {g:new THREE.BoxGeometry(1.53,.12,1.81),y:1.46,x:0,z:.03,paint:true},
+ {g:shell(VEHICLE_PROFILES[0]),y:0,x:0,z:0,paint:true},
+ {g:cabin(VEHICLE_PROFILES[0]),y:0,x:0,z:0,color:0x263c48},
+ {g:new THREE.BoxGeometry(1.18,.07,1.05),y:1.37,x:0,z:.03,paint:true},
  {g:new THREE.BoxGeometry(1.65,.13,.08),y:.43,x:0,z:-2,color:0xaab1b4},
  {g:new THREE.BoxGeometry(1.65,.13,.08),y:.43,x:0,z:2,color:0xaab1b4}
  ];
