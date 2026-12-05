@@ -28,7 +28,10 @@ function texture(kind){
 export function applySurfaceMaps(materials,renderer){
  const tex=Object.fromEntries(['stucco','asphalt','paver','grass','sand','water'].map(k=>[k,texture(k)]));
  const mapping={tagged:'stucco',estimate:'stucco',road:'asphalt',path:'paver',park:'grass',beach:'sand',water:'water'};
- for(const [k,v] of Object.entries(mapping)){materials[k].map=tex[v];materials[k].needsUpdate=true;}
+ const bumps={tagged:.035,estimate:.035,road:.028,path:.018,park:.035,beach:.012,water:.025};
+ function apply(enabled){for(const [k,v] of Object.entries(mapping)){const m=materials[k];m.map=enabled?tex[v]:null;m.bumpMap=enabled?tex[v]:null;m.bumpScale=bumps[k];m.needsUpdate=true;}}
+ materials.water.roughness=.36;materials.water.metalness=.10;
+ apply(true);
  for(const t of Object.values(tex))t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
- return {textureCount:Object.keys(tex).length,textureBaseBytes:Object.values(tex).reduce((s,t)=>s+t.image.data.byteLength,0),setEnabled(enabled){for(const [k,v] of Object.entries(mapping)){materials[k].map=enabled?tex[v]:null;materials[k].needsUpdate=true;}}};
+ return {textureCount:Object.keys(tex).length,textureBaseBytes:Object.values(tex).reduce((s,t)=>s+t.image.data.byteLength,0),setEnabled:apply,advanceWater(t){tex.water.offset.set((t*.014)%1,(t*.009)%1);}};
 }
