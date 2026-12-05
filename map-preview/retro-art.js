@@ -13,17 +13,19 @@ export function createRetroArt(renderer,scene,materials){
  const skies=[0,1,2].map(skyTexture);
  renderer.toneMapping=THREE.NoToneMapping;renderer.toneMappingExposure=1;
  scene.environmentIntensity=.14;
+ const maps={};
+ for(const [key,old] of Object.entries(materials)){
+  maps[key]=old.map;
+  materials[key]=new THREE.MeshLambertMaterial({color:old.color,map:old.map,side:old.side,vertexColors:key==='tagged'||key==='estimate'});
+ }
  function apply(){
-  for(const [k,m] of Object.entries(materials)){
-   // Keep licensed diffuse texture images, but skip expensive per-pixel normal maps.
-   m.normalMap=null;m.roughnessMap=null;m.bumpMap=null;m.roughness=.94;m.metalness=0;m.envMapIntensity=0;m.needsUpdate=true;
-  }
   materials.tagged.color.set(0xffffff);materials.estimate.color.set(0xffffff);
   materials.road.color.set(0x909395);materials.path.color.set(0xc6b8a2);materials.ground.color.set(0x8aa769);materials.park.color.set(0x86a463);materials.beach.color.set(0xe6d6ac);materials.water.color.set(0x4295ad);
  }
+ function setEnabled(value){for(const [key,m] of Object.entries(materials)){m.map=value?maps[key]:null;m.needsUpdate=true;}}
  function light(mode){scene.background=skies[mode];scene.backgroundIntensity=1;scene.environmentIntensity=[.16,.1,.04][mode];}
  apply();light(0);
- return {apply,light,report:{style:'Original coastal retro',skyPresets:3,diffuseFirst:true,facadeColors:palette.length}};
+ return {apply,light,setEnabled,report:{style:'Original coastal retro',skyPresets:3,diffuseFirst:true,facadeColors:palette.length}};
 }
 // Original decorative horizontal ribbons, parapets and shallow awnings, on mapped footprints.
 export function addRetroArchitecture(scene,map,spawn){
