@@ -224,4 +224,38 @@ try{
  await fs.writeFile('map-reports/landscape-audit.json',JSON.stringify(landscape,null,2));
  console.log('Landscape audit',JSON.stringify(landscape));
  assert.deepEqual(errors,[]);
+ // Exercise actual input controllers in the imported district, not only a fixture.
+ const free=await page.evaluate(()=>{
+  const s=window.__survey,t=s.world.terrain,w=s.walk,d=s.drive;
+  const report={terrain:t.report,walk:null,drive:null};
+  const sites=[null,...s.shops.state().stores.map(q=>q.id)];
+  for(const id of sites){
+   if(report.drive)break;
+   for(let k=0;k<16&&!report.drive;k++){
+    if(id){if(!s.shops.visit(id))continue;}else w.enter();
+    const start=w.state(),a=k*Math.PI/8;
+    for(let j=0;j<15;j++){
+     if(w.step(Math.cos(a)*2,Math.sin(a)*2)<.2)break;
+     const p=w.state();
+     if(t.road(p.x,p.z)||!t.land(p.x,p.z))continue;
+     report.walk={start:{x:start.x,z:start.z},end:{x:p.x,z:p.z},valid:p.valid,distance:Math.hypot(p.x-start.x,p.z-start.z)};
+     // Start from actual open land and check that forward driving can continue there.
+     if(!t.drivable(p.x,p.z)||!t.drivable(p.x-Math.sin(p.yaw)*3,p.z-Math.cos(p.yaw)*3))continue;
+     if(!d.here())continue;
+     const initial=d.state();
+     for(let i=0;i<75;i++)d.step(1/60,1,0,false);
+     const final=d.state();
+     if(final.valid&&final.distance>1.2&&!final.hasRoad)report.drive={initial,final};
+     break;
+    }
+   }
+  }
+  return report;
+ });
+ assert.ok(free.terrain.landCells>0&&free.terrain.waterCells>0);
+ assert.ok(free.walk&&free.walk.valid&&free.walk.distance>1);
+ assert.ok(free.drive&&free.drive.final.valid&&!free.drive.final.hasRoad);
+ await page.screenshot({path:'map-reports/free-roam-off-road.png'});
+ await fs.writeFile('map-reports/free-roam-audit.json',JSON.stringify(free,null,2));console.log('Free roam audit',JSON.stringify(free));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
