@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {WARDROBE,rigSpec} from '../map-preview/retro-wardrobe.js';
+test('sixteen original wardrobe designs have finite distinct variations',()=>{assert.equal(WARDROBE.length,16);assert.equal(new Set(WARDROBE.map(a=>a[0])).size,16);assert.equal(new Set(WARDROBE.map(a=>a.slice(1).join('/'))).size,16);for(let i=0;i<16;i++){const s=rigSpec(i);assert.ok(s.height>.9&&s.height<1.1&&s.width>.85&&s.width<1.2);assert.equal(s.style,i);}});
