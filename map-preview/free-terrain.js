@@ -14,9 +14,19 @@ export function createLandMask(map,cell=6){
  }
  if(!edges.length)throw Error('No directed coastlines; cannot classify open land');
  const water=map.features.filter(f=>f.type==='water'),grid=new Uint8Array(nx*nz);
- let landCells=0,ambiguousCells=0,fallbackRows=0;
+ // A cell intersected by the coastline is not certified as wholly dry.
+ // Use segment/rectangle clipping instead of merely sampling its center.
+ function intersectsCell(e,x0,z0,x1,z1){
+  let lo=0,hi=1;
+  for(const [v,d,min,max] of [[e.a[0],e.dx,x0,x1],[e.a[1],e.dz,z0,z1]]){
+   if(Math.abs(d)<1e-12){if(v<min||v>max)return false;continue;}
+   const t0=(min-v)/d,t1=(max-v)/d;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));if(lo>hi)return false;
+  }
+  return true;
+ }
+ let landCells=0,ambiguousCells=0,fallbackRows=0,mixedShoreCells=0;
  for(let iz=0;iz<nz;iz++){
-  const z=b.minZ+(iz+.5)*sz,events=[];
+  const z=b.minZ+(iz+.5)*sz,events=[],rowEdges=edges.filter(e=>Math.min(e.a[1],e.p[1])<=z+sz/2&&Math.max(e.a[1],e.p[1])>=z-sz/2);
   for(const e of edges)if((e.a[1]>z)!==(e.p[1]>z))events.push({x:e.a[0]+(z-e.a[1])*e.dx/e.dz,landAfter:e.dz>0});
   events.sort((a,b)=>a.x-b.x);
   if(!events.length)fallbackRows++;
@@ -33,6 +43,7 @@ export function createLandMask(map,cell=6){
     for(const e of edges){const d=segmentDistance(x,z,e.a,e.p);if(d<min){min=d;land=e.dz*(x-e.a[0])-e.dx*(z-e.a[1])>=0;}}
    }
    if(land&&water.some(f=>x>=f.bounds.minX&&x<=f.bounds.maxX&&z>=f.bounds.minZ&&z<=f.bounds.maxZ&&inside(x,z,f.points)))land=false;
+   if(land&&rowEdges.some(e=>Math.min(e.a[0],e.p[0])<=x+sx/2&&Math.max(e.a[0],e.p[0])>=x-sx/2&&intersectsCell(e,x-sx/2,z-sz/2,x+sx/2,z+sz/2))){land=false;mixedShoreCells++;}
    if(land){grid[iz*nx+ix]=1;landCells++;}
   }
  }
@@ -58,7 +69,7 @@ export function createLandMask(map,cell=6){
   }
   return out;
  }
- return {land,supports,surface,rows,report:{cellMeters:[sx,sz],cells:nx*nz,landCells,waterCells:nx*nz-landCells,coastlineSegments:edges.length,ambiguousCells,fallbackRows,approximate:true}};
+ return {land,supports,surface,rows,report:{cellMeters:[sx,sz],cells:nx*nz,landCells,waterCells:nx*nz-landCells,coastlineSegments:edges.length,ambiguousCells,fallbackRows,mixedShoreCells,approximate:true}};
 }
 // Keep physical footprints separate from route navigation. Decorative vegetation
 // does not turn into invisible walls; only visible trunks and mapped buildings do.
