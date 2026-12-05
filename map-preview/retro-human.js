@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import {gait} from './model-motion.js';
 import {WARDROBE,rigSpec} from './retro-wardrobe.js';
 const cache=new Map();
+// Asset-backed character support: imported meshes must be original or licensed.
+let importedFactory=null;
+export function registerCharacterAssetFactory(factory){if(typeof factory!=='function')throw new TypeError('Expected character asset factory');importedFactory=factory;}
+
 function atlas(style){
  const [,shirt,pants,skin,hair,pattern]=WARDROBE[style],c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
  const fill=(r,col)=>{x.fillStyle=col;x.fillRect(...r);};
@@ -77,6 +81,8 @@ function geometry(style){
 }
 export function createRetroCharacter(style=0){
  const spec=rigSpec(style);style=spec.style;
+ if(importedFactory){const model=importedFactory(style,spec);if(!model?.root?.isObject3D||typeof model.animate!=='function')throw new Error('Invalid imported character asset');return model;}
+
  if(!cache.has(style))cache.set(style,{g:geometry(style),mat:new THREE.MeshLambertMaterial({map:atlas(style),side:THREE.DoubleSide})});
  const {g,mat}=cache.get(style),root=new THREE.Group(),mesh=new THREE.SkinnedMesh(g,mat),H=spec.height,W=spec.width;
  const body=new THREE.Bone(),bones=[body];mesh.add(body);const hips=[],knees=[],shoulders=[],elbows=[];
