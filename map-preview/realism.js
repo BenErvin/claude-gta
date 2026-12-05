@@ -13,7 +13,7 @@ export async function loadRealism(renderer,scene){
  }
  const hdr=await new RGBELoader().loadAsync(root+'sky.hdr');hdr.mapping=THREE.EquirectangularReflectionMapping;
  const pmrem=new THREE.PMREMGenerator(renderer);const env=pmrem.fromEquirectangular(hdr);pmrem.dispose();scene.environment=env.texture;scene.environmentIntensity=.7;
- const mapping={tagged:'wall',estimate:'wall',road:'road',path:'paver',park:'grass',beach:'sand'};
+ const mapping={ground:'grass',tagged:'wall',estimate:'wall',road:'road',path:'paver',park:'grass',beach:'sand'};
  function apply(materials,enabled){
   for(const [key,kind] of Object.entries(mapping)){
    const m=materials[key],s=sets[kind];m.map=enabled?s.diff:null;m.normalMap=enabled?s.nor_gl:null;m.roughnessMap=enabled?s.rough:null;m.bumpMap=null;m.normalScale.set(.7,.7);m.roughness=1;m.needsUpdate=true;
