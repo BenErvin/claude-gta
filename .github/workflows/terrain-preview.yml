@@ -1,0 +1,56 @@
+name: Terrain 0.3D — flat-road and vehicle verification
+on:
+  push:
+    branches: [dev-terrain-0.3d]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: terrain-03d-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify geometry and controller contracts
+        run: node --test tests/walk-contract.test.js tests/terrain-contract.test.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-map-preview
+          run-id: 47503748284
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Install pinned engines and verify source snapshot
+        run: |
+          npm install --no-audit --no-fund
+          mkdir -p map-preview/vendor
+          cp -r snapshot/data map-preview/
+          cp node_modules/three/build/three.module.js node_modules/three/build/three.core.js map-preview/vendor/
+          cp node_modules/three/LICENSE map-preview/vendor/THREE-LICENSE.txt
+          cp node_modules/@dimforge/rapier3d-compat/rapier.mjs map-preview/vendor/
+          find node_modules/@dimforge/rapier3d-compat -maxdepth 1 -type f -iname 'license*' -exec cp {} map-preview/vendor/RAPIER-LICENSE.txt \;
+          test -s map-preview/vendor/RAPIER-LICENSE.txt
+          node -e "const m=require('./map-preview/data/map.json');if(m.features.length!==3056||m.source.timestamp!=='2026-12-05T09:20:21Z')process.exit(1)"
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Test walking and driving in muted Chromium
+        run: |
+          python3 -m http.server 4183 --bind 127.0.0.1 --directory map-preview >/tmp/terrain-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4183/scene.html >/dev/null && break; sleep 1; done
+          node tests/osm-scene.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: south-beach-drive-preview
+          path: map-preview/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: south-beach-drive-audit
+          path: map-reports/
+          if-no-files-found: ignore
