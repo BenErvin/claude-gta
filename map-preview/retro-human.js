@@ -93,5 +93,5 @@ export function createRetroCharacter(style=0){
   body.add(hip,shoulder);hip.add(knee);shoulder.add(elbow);bones.push(hip,knee,shoulder,elbow);hips.push(hip);knees.push(knee);shoulders.push(shoulder);elbows.push(elbow);
  }
  root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(bones));mesh.frustumCulled=false;
- return {root,parts:1,triangles:g.index.count/3,bones:bones.length,style,animate(phase,amount){const a=gait(phase,amount);body.position.y=a.bob*.55;body.rotation.y=Math.sin(phase)*amount*.045;for(let i=0;i<2;i++){hips[i].rotation.x=a.hip[i];knees[i].rotation.x=a.knee[i];shoulders[i].rotation.x=a.arm[i];elbows[i].rotation.x=-a.elbow[i];}}};
+ return {root,parts:1,triangles:g.index.count/3,bones:bones.length,style,animate(phase,amount){const a=gait(phase,amount);body.position.y=a.bob*.55;body.rotation.y=Math.sin(phase)*amount*.045;body.rotation.z=Math.cos(phase)*amount*.018;for(let i=0;i<2;i++){hips[i].rotation.x=a.hip[i];hips[i].rotation.z=(i?1:-1)*.025*amount; knees[i].rotation.x=a.knee[i];shoulders[i].rotation.x=a.arm[i];shoulders[i].rotation.z=(i?1:-1)*(.07+.025*Math.cos(phase+i*Math.PI)*amount);elbows[i].rotation.x=-a.elbow[i];}}};
 }
