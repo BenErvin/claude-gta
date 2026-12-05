@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createRoomWalker} from './interior-walk.js';
 // Three original, separate showroom scenes. No claim about real building interiors.
 export function createShopRooms(){
  const rooms=new Map();
@@ -35,7 +36,12 @@ export function createShopRooms(){
   const clerk=new THREE.Group(),shirt=material({coffee:0xd39a69,books:0x69869a,market:0x789b73}[theme]);
   box(clerk,.43,.63,.28,0,1.17,0,shirt);const head=new THREE.Mesh(new THREE.SphereGeometry(.15,12,8),material(0xb57d5c));head.position.y=1.67;clerk.add(head);for(const x of [-.12,.12])box(clerk,.17,.73,.19,x,.39,0,metal);clerk.position.set(0,0,-3.7);scene.add(clerk);
   const camera=new THREE.PerspectiveCamera(55,1,.1,40);camera.position.set(0,2.55,6.7);camera.lookAt(0,1.4,-2.4);
-  rooms.set(theme,{scene,camera});
+  // Collision proxies are conservative world-space bounds of the visible low furniture.
+  scene.updateMatrixWorld(true);const bounds=[];
+  scene.traverse(o=>{if(!o.isMesh)return;const b=new THREE.Box3().setFromObject(o);if(b.max.y>.04&&b.min.y<1.72)bounds.push({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z});});
+  const walker=createRoomWalker(bounds);
+  function updateCamera(){const p=walker.state();camera.position.set(p.x,1.62,p.z);camera.lookAt(p.x-Math.sin(p.yaw)*4,1.42,p.z-Math.cos(p.yaw)*4);}
+  updateCamera();rooms.set(theme,{scene,camera,walker,updateCamera});
  }
  return rooms;
 }
