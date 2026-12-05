@@ -5,6 +5,8 @@ import {createSurveyPhysics} from './survey-physics.js';
 import {decorate} from './decorate.js';
 import {populate} from './people.js';
 import {addTraffic} from './traffic-render.js';
+import {addStreetDetails} from './street-render.js';
+import {surfaceUV,applySurfaceMaps} from './surface-maps.js';
 import {makeTour} from './visual-design.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
@@ -20,6 +22,7 @@ async function main(){
  const hemi=new THREE.HemisphereLight(0xe5f5ff,0xb7aa91,2.1);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xffe5c2,2.9);sun.position.set(-250,500,180);scene.add(sun);
  const materials={tagged:new THREE.MeshStandardMaterial({color:0xe4ddd0,roughness:.85}),estimate:new THREE.MeshStandardMaterial({color:0xc4a27e,roughness:.9}),road:new THREE.MeshStandardMaterial({color:0x656c71,roughness:1,side:THREE.DoubleSide}),path:new THREE.MeshStandardMaterial({color:0xb4b6af,roughness:1,side:THREE.DoubleSide}),park:new THREE.MeshStandardMaterial({color:0x729b68,side:THREE.DoubleSide}),beach:new THREE.MeshStandardMaterial({color:0xd9c69e,side:THREE.DoubleSide}),water:new THREE.MeshStandardMaterial({color:0x5b9caa,side:THREE.DoubleSide})};
+ const surfaces=applySurfaceMaps(materials,renderer);let textured=true;
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(b.maxX-b.minX,b.maxZ-b.minZ),new THREE.MeshStandardMaterial({color:0x879b9d,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.set((b.minX+b.maxX)/2,-.12,(b.minZ+b.maxZ)/2);scene.add(ground);
  const groups=new Map(),report={buildings:0,groundRoadWays:0,bridgeWays:0,tunnelWays:0,surfacePolygons:0,coastlines:0,failed:[],geometryBatches:0};
  function batch(key,geo){
@@ -89,7 +92,7 @@ async function main(){
    }catch(e){report.failed.push({id:f.id,error:String(e.message)});}
  }
  for(const [key,a] of groups){
-   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(a.n,3));g.computeBoundingSphere();
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(a.n,3));g.setAttribute('uv',new THREE.BufferAttribute(surfaceUV(a.p,a.n),2));g.computeBoundingSphere();
    const mesh=new THREE.Mesh(g,materials[key.split(':')[0]]);scene.add(mesh);report.geometryBatches++;
  }
  physics=await createSurveyPhysics(groups);
@@ -97,6 +100,7 @@ async function main(){
  const detail=decorate(scene,map,walk);report.detail=detail.report;
  const population=populate(scene,map,spawn);report.population=population.report();
  const traffic=addTraffic(scene,map,spawn);report.traffic=traffic.report();
+ const streets=addStreetDetails(scene,map,spawn,detail.palms);report.streets=streets.report;report.surfaceTextures=surfaces.textureCount;report.textureBaseBytes=surfaces.textureBaseBytes;
  if(!physics.hasRoad(spawn.x,spawn.z)||!physics.hasRoad(driveSpawn.x,driveSpawn.z))throw Error('Survey spawn lacks road collider');
  const tour=makeTour(spawn,(x,z)=>walk.valid(x,z)&&physics.hasRoad(x,z));
  const marker=new THREE.Mesh(new THREE.RingGeometry(.68,1.02,32),new THREE.MeshBasicMaterial({color:0xffca70,side:THREE.DoubleSide,depthWrite:false}));marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
@@ -106,7 +110,7 @@ async function main(){
  {name:'Night',sky:0x172a43,light:0x9bb6eb,sun:.35,hemi:.65,position:[180,350,-250],night:true}
  ];
  let lightMode=0;
- function setLighting(n){lightMode=(n+dayModes.length)%dayModes.length;const d=dayModes[lightMode];scene.background.set(d.sky);scene.fog.color.set(d.sky);sun.color.set(d.light);sun.intensity=d.sun;sun.position.set(...d.position);hemi.intensity=d.hemi;detail.setNight(d.night);$('light').textContent=d.name;dirty=true;}
+ function setLighting(n){lightMode=(n+dayModes.length)%dayModes.length;const d=dayModes[lightMode];scene.background.set(d.sky);scene.fog.color.set(d.sky);sun.color.set(d.light);sun.intensity=d.sun;sun.position.set(...d.position);hemi.intensity=d.hemi;detail.setNight(d.night);streets.setNight(d.night);$('light').textContent=d.name;dirty=true;}
  function showTour(){const t=tour.state();marker.visible=walking&&t.active;if(t.marker)marker.position.set(t.marker.x,.13,t.marker.z);$('activity').textContent=t.finished?'Neighborhood walk complete · +100 exploration points':t.active?'Neighborhood walk '+t.next+'/'+t.total+' · '+t.marker.label:'Neighborhood walk: follow three markers to complete an activity.';}
  const lines=(a,color)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));const m=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color}));scene.add(m);};
  lines(bridge,0xffbc64);lines(tunnel,0xb593df);lines(coast,0x44e7e3);
@@ -118,12 +122,14 @@ async function main(){
  function fit(){walking=driving=false;carModel.visible=false;avatar.visible=allowed.visible=false;$('walk').textContent='Walk survey';target.set((b.minX+b.maxX)/2,0,(b.minZ+b.maxZ)/2);angle=.35;elevation=.9;radius=1800;dirty=true;}
  fit();$('fit').onclick=fit;
  $('street').onclick=()=>{walking=driving=false;carModel.visible=false;avatar.visible=allowed.visible=false;$('walk').textContent='Walk survey';const road=map.features.find(f=>f.type==='road'&&f.class==='residential'&&!f.bridge&&!f.tunnel&&f.points.some(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20));if(road){const p=road.points.find(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20);target.set(p[0],1.5,p[1]);radius=20;elevation=.15;dirty=true;}};
- function enterWalk(){driving=false;carModel.visible=false;player={...spawn};walking=true;avatar.visible=allowed.visible=true;angle=spawn.yaw;elevation=.32;radius=5.8;target.set(player.x,1.12,player.z);$('walk').textContent='Reset walker';dirty=true;}
+ function enterWalk(){driving=false;carModel.visible=false;player={...spawn};walking=true;avatar.visible=true;allowed.visible=showCorridor;angle=spawn.yaw;elevation=.32;radius=5.8;target.set(player.x,1.12,player.z);$('walk').textContent='Reset walker';dirty=true;}
  $('walk').onclick=enterWalk;
+ $('textures').onclick=()=>{textured=!textured;surfaces.setEnabled(textured);$('textures').textContent='Textures: '+(textured?'on':'off');dirty=true;};
+ let showCorridor=true;$('corridor').onclick=()=>{showCorridor=!showCorridor;allowed.visible=walking&&showCorridor;$('corridor').textContent='Walk overlay: '+(showCorridor?'on':'off');dirty=true;};
  $('light').onclick=()=>setLighting(lightMode+1);
  $('tour').onclick=()=>{enterWalk();tour.start();showTour();dirty=true;};
  function enterDrive(){car=driver.reset();walking=false;driving=true;avatar.visible=false;allowed.visible=false;carModel.visible=true;angle=car.yaw;elevation=.28;radius=7;target.set(car.x,1.1,car.z);keys.clear();dirty=true;}
- function exitDrive(){if(!driving)return false;const c=driver.get();const offsets=[2.8,-2.8];for(const o of offsets){const x=c.x+Math.cos(c.yaw)*o,z=c.z-Math.sin(c.yaw)*o;if(walk.valid(x,z)&&physics.hasRoad(x,z)){player={x,z,yaw:c.yaw};driving=false;walking=true;avatar.visible=allowed.visible=true;carModel.visible=false;angle=c.yaw;radius=5.8;dirty=true;return true;}}return false;}
+ function exitDrive(){if(!driving)return false;const c=driver.get();const offsets=[2.8,-2.8];for(const o of offsets){const x=c.x+Math.cos(c.yaw)*o,z=c.z-Math.sin(c.yaw)*o;if(walk.valid(x,z)&&physics.hasRoad(x,z)){player={x,z,yaw:c.yaw};driving=false;walking=true;avatar.visible=true;allowed.visible=showCorridor;carModel.visible=false;angle=c.yaw;radius=5.8;dirty=true;return true;}}return false;}
  $('drive').onclick=enterDrive;$('exit').onclick=()=>{if(!exitDrive())$('error').textContent='No supported exit beside the vehicle; use Walk survey to reset.';};
  $('grid').onclick=e=>{tileGrid.visible=!tileGrid.visible;e.target.textContent='Tile grid: '+(tileGrid.visible?'on':'off');dirty=true;};
  $('shade').onclick=e=>{showEstimate=!showEstimate;materials.estimate.color.set(showEstimate?0xc4a27e:0xe4ddd0);e.target.textContent='Height estimates: '+(showEstimate?'on':'off');dirty=true;};
@@ -150,7 +156,7 @@ async function main(){
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' extruded buildings · '+report.groundRoadWays.toLocaleString()+' ground-level road/path ways · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick}};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured}};
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
