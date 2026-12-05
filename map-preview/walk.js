@@ -14,7 +14,7 @@ export function inside(x,z,p){
  }
  return hit;
 }
-export function createWalkSpace(map,radius=.32){
+export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES){
  const roads=new Map(),buildings=new Map(),segments=[];
  const add=(index,obj,minX,minZ,maxX,maxZ)=>{
   for(let x=Math.floor(minX/CELL);x<=Math.floor(maxX/CELL);x++)for(let z=Math.floor(minZ/CELL);z<=Math.floor(maxZ/CELL);z++){
@@ -25,7 +25,7 @@ export function createWalkSpace(map,radius=.32){
  for(const f of map.features){
   if(f.type==='building'||f.type==='water'){
    const b=f.bounds;add(buildings,f,b.minX-radius,b.minZ-radius,b.maxX+radius,b.maxZ+radius);
-  }else if(f.type==='road'&&WALK_CLASSES.has(f.class)&&!f.bridge&&!f.tunnel&&!f.layer){
+  }else if(f.type==='road'&&classes.has(f.class)&&!f.bridge&&!f.tunnel&&!f.layer){
    const w=f.width/2;
    if(w<=radius+.05)continue;
    for(let i=1;i<f.points.length;i++){
