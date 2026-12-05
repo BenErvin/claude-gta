@@ -3,6 +3,7 @@ import {createWalkSpace} from './walk.js';
 import {roadTriangles,createDriver,DRIVE_CLASSES} from './terrain.js';
 import {createSurveyPhysics} from './survey-physics.js';
 import {decorate} from './decorate.js';
+import {populate} from './people.js';
 import {makeTour} from './visual-design.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
@@ -93,6 +94,7 @@ async function main(){
  physics=await createSurveyPhysics(groups);
  report.physics=physics.report;
  const detail=decorate(scene,map,walk);report.detail=detail.report;
+ const population=populate(scene,map,spawn);report.population=population.report();
  if(!physics.hasRoad(spawn.x,spawn.z)||!physics.hasRoad(driveSpawn.x,driveSpawn.z))throw Error('Survey spawn lacks road collider');
  const tour=makeTour(spawn,(x,z)=>walk.valid(x,z)&&physics.hasRoad(x,z));
  const marker=new THREE.Mesh(new THREE.RingGeometry(.68,1.02,32),new THREE.MeshBasicMaterial({color:0xffca70,side:THREE.DoubleSide,depthWrite:false}));marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
@@ -135,6 +137,7 @@ async function main(){
  function walkStep(dx,dz){const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&physics.hasRoad(next.x,next.z))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
  function driveStep(dt,throttle,steer,brake){car=driver.step(dt,throttle,steer,brake,(a,b)=>physics.hasRoad(b.x,b.z)&&physics.permits(a,b,'car'));dirty=true;return car;}
  function draw(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(walking||driving){population.tick(dt);dirty=true;}
  if(driving&&(keys.size||Math.abs(car.speed)>.005)){driveStep(dt,(keys.has('w')?1:0)-(keys.has('s')?1:0),(keys.has('a')?1:0)-(keys.has('d')?1:0),keys.has(' '));angle=car.yaw;dirty=true;}
  else if(!driving&&keys.size){const v=walking?(keys.has('shift')?5.4:3.5)*dt:Math.max(8,radius*.4)*dt,dx=(keys.has('d')?1:0)-(keys.has('a')?1:0),dz=(keys.has('s')?1:0)-(keys.has('w')?1:0),n=Math.hypot(dx,dz)||1,mx=(dx*Math.cos(angle)+dz*Math.sin(angle))*v/n,mz=(-dx*Math.sin(angle)+dz*Math.cos(angle))*v/n;if(walking){walkStep(mx,mz);}else{target.x+=mx;target.z+=mz;}dirty=true;}
  if(dirty){
@@ -145,7 +148,7 @@ async function main(){
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' extruded buildings · '+report.groundRoadWays.toLocaleString()+' ground-level road/path ways · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points}};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick}};
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
