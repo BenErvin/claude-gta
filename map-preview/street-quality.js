@@ -3,7 +3,7 @@ import {planStreetQuality} from './street-quality-plan.js';
 export function addStreetQuality(scene,map,segments,spawn,land,materials,existing){
  const plan=planStreetQuality(map,segments,spawn,land,existing),dummy=new THREE.Object3D();
  const paver=materials.path.clone();paver.color.set(0xb8b8ae);paver.roughness=.94;paver.polygonOffset=true;paver.polygonOffsetFactor=-3;paver.polygonOffsetUnits=-6;
- const curb=new THREE.MeshLambertMaterial({color:0x9b9a92,roughness:.95}),paint=new THREE.MeshLambertMaterial({color:0xe4d2a4,roughness:.83});
+ const curb=new THREE.MeshLambertMaterial({color:0x9b9a92,roughness:.95}),paint=new THREE.MeshLambertMaterial({color:0xe8bd36,roughness:.83});
  function batch(list,g,mat,height){
   if(!list.length)return;
   const mesh=new THREE.InstancedMesh(g,mat,list.length);
@@ -13,6 +13,9 @@ export function addStreetQuality(scene,map,segments,spawn,land,materials,existin
  batch(plan.paving,new THREE.BoxGeometry(1,.02,1),paver,1);
  batch(plan.curbs,new THREE.BoxGeometry(1,.11,1),curb,1);
  batch(plan.paint,new THREE.BoxGeometry(1,.003,1),paint,1);
+ const white=new THREE.MeshLambertMaterial({color:0xece9dc,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-8});
+ batch(plan.white,new THREE.BoxGeometry(1,.004,1),white,1);
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle='#b52525';ctx.beginPath();for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;ctx.lineTo(64+61*Math.cos(a),64+61*Math.sin(a));}ctx.closePath();ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=4;ctx.stroke();ctx.fillStyle='white';ctx.font='bold 31px sans-serif';ctx.textAlign='center';ctx.fillText('STOP',64,75);const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;const signMat=new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide});batch(plan.stops.map(p=>({...p,y:2.15,w:.7,l:1})),new THREE.PlaneGeometry(1,.7),signMat,1);batch(plan.stops.map(p=>({...p,y:1,w:1,l:1})),new THREE.CylinderGeometry(.025,.025,2,8),new THREE.MeshLambertMaterial({color:0x777777}),1);
  const foliage=new THREE.MeshLambertMaterial({color:0xffffff,roughness:.9,side:THREE.DoubleSide,vertexColors:true});
  const vertices=[],colors=[];
  for(let i=0;i<22;i++){
