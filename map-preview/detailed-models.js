@@ -89,7 +89,7 @@ export function createVehicle(style=0,color=0x337d87){
  const profile=VEHICLE_PROFILES[style%VEHICLE_PROFILES.length],root=new THREE.Group();
  const body=new THREE.MeshPhongMaterial({color,shininess:56,specular:0xb6b3a2,side:THREE.DoubleSide}),glass=new THREE.MeshPhongMaterial({color:0x30485d,shininess:80,specular:0x9eaebd,side:THREE.DoubleSide}),rubber=standard(0x242728),trim=new THREE.MeshStandardMaterial({color:0xbfc6c6,metalness:.66,roughness:.35}),front=standard(0xf5e4c2),rear=standard(0xba3433),black=standard(0x263137);
  body.map=vehicleMap('paint');glass.map=vehicleMap('glass');rubber.map=vehicleMap('rubber');trim.map=vehicleMap('metal');front.map=rear.map=vehicleMap('lamp');
- mesh(shell(profile),body,root);mesh(cabin(profile.open?{cabin:profile.cabin.slice(0,2)}:profile),glass,root);
+ const bodyShell=mesh(shell(profile),body,root),originalPaint=body.color.clone();mesh(cabin(profile.open?{cabin:profile.cabin.slice(0,2)}:profile),glass,root);
  const [a,b]=profile.cabin.slice(1,3);
  if(!profile.open)mesh(new THREE.BoxGeometry(Math.min(a[2],b[2])*1.9,.055,Math.abs(b[0]-a[0])),body,root,0,(a[1]+b[1])/2+.014,(a[0]+b[0])/2);
  const box=(w,h,d,m,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),m,root,x,y,z);
@@ -124,5 +124,5 @@ export function createVehicle(style=0,color=0x337d87){
   for(let i=0;i<5;i++){const spoke=mesh(new THREE.BoxGeometry(.24,.042,.145),black,wheel);spoke.rotation.x=i*Math.PI/5;}
  }
  let spin=0;
- return {root,profile:profile.name,animate(distance,steer){spin-=distance/.33;for(const w of wheels){w.wheel.rotation.x=spin;w.steering.rotation.y=w.front?steer*.38:0;}},parts:root.getObjectsByProperty('isMesh',true).length};
+ return {root,profile:profile.name,setDamage(amount){const d=Math.max(0,Math.min(1,amount||0));body.color.copy(originalPaint).multiplyScalar(1-d*.32);if(bodyShell?.scale){bodyShell.scale.z=1-d*.035;bodyShell.scale.y=1-d*.045;}},animate(distance,steer){spin-=distance/.33;for(const w of wheels){w.wheel.rotation.x=spin;w.steering.rotation.y=w.front?steer*.38:0;}},parts:root.getObjectsByProperty('isMesh',true).length};
 }
