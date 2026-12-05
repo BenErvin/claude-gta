@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createPopulation} from '../map-preview/population.js';
+const map={extent:{minX:-20,maxX:120,minZ:-20,maxZ:120},features:[{type:'road',id:'p',class:'footway',width:2,points:[[0,0],[60,0],[60,60]],layer:0},{type:'road',id:'r',class:'residential',width:8,points:[[0,10],[60,10]],layer:0}]};
+test('pedestrians use mapped paths, advance and remain within support',()=>{const p=createPopulation(map,{x:0,z:0});assert.equal(p.people.length,2);const a=p.people.map(p=>[p.x,p.z]);for(let i=0;i<1200;i++)p.tick(1/60);assert.ok(p.valid());assert.notDeepEqual(p.people.map(p=>[p.x,p.z]),a);assert.ok(p.people.every(q=>q.route.id==='p'));assert.throws(()=>p.tick(NaN));});
