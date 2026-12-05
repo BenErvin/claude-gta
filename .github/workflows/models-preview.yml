@@ -1,0 +1,96 @@
+name: Models 0.6A — verify and publish preview
+on:
+  push:
+    branches: [dev-models-0.6a]
+    paths: ['map-preview/**', 'tests/**', '.github/workflows/models-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify procedural detail and gameplay contracts
+        run: node --test tests/walk-contract.test.js tests/terrain-contract.test.js tests/visual-contract.test.js tests/population-contract.test.js tests/traffic-contract.test.js tests/street-contract.test.js tests/shops-contract.test.js tests/model-contract.test.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-shops-preview
+          run-id: 47508616417
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Use previously verified map and engine files
+        run: |
+          cp -r snapshot/data snapshot/vendor map-preview/
+          node -e "const m=require('./map-preview/data/map.json');if(m.features.length!==3056||m.source.timestamp!=='2026-12-05T09:20:21Z')process.exit(1)"
+          npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Verify movement, driving, detail, lighting and activity
+        run: |
+          python3 -m http.server 4183 --bind 127.0.0.1 --directory map-preview >/tmp/visual-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4183/scene.html >/dev/null && break; sleep 1; done
+          node tests/osm-scene.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: south-beach-models-preview
+          path: map-preview/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: south-beach-models-audit
+          path: map-reports/
+          if-no-files-found: ignore
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/dev-models-0.6a'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: publish-south-beach-driving-preview
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-models-preview
+          path: ${{ runner.temp }}/verified-models-preview
+      - name: Publish only the verified release directory
+        env:
+          SNAPSHOT: ${{ runner.temp }}/verified-models-preview
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, json, shutil
+          source=Path(os.environ['SNAPSHOT'])
+          allowed={'DATA-LICENSE.md','data/audit.json','data/map.json','data/osm-raw.json','index.html','scene.html','scene.js','walk.js','terrain.js','survey-physics.js','decorate.js','visual-design.js','population.js','people.js','traffic.js','traffic-render.js','street-plan.js','surface-maps.js','street-render.js','shops.js','shop-rooms.js','model-motion.js','detailed-models.js','vendor/THREE-LICENSE.txt','vendor/three.core.js','vendor/three.module.js','vendor/rapier.mjs','vendor/RAPIER-LICENSE.txt'}
+          actual={str(p.relative_to(source)) for p in source.rglob('*') if p.is_file()}
+          assert actual==allowed, (actual-allowed,allowed-actual)
+          m=json.loads((source/'data/map.json').read_text())
+          assert len(m['features'])==3056 and m['source']['timestamp']=='2026-12-05T09:20:21Z'
+          dest=Path('preview-0.6a')
+          for rel in sorted(allowed):
+              p=source/rel
+              assert not p.is_symlink()
+              q=dest/rel
+              if q.exists():
+                  assert p.read_bytes()==q.read_bytes(), f'Existing preview differs: {rel}'
+              else:
+                  q.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,q)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- preview-0.6a/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Publish verified South Beach model preview 0.6A'
+          git push origin HEAD:main
