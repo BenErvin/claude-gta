@@ -18,22 +18,33 @@ export function roadTriangles(points,halfWidth,y=.05,segments=16){
 }
 export const DRIVE_CLASSES=new Set(['residential','unclassified','living_street','service','tertiary','secondary','primary']);
 export function createDriver(space,spawn){
- let car={...spawn,speed:0,distance:0};
+ let car={...spawn,speed:0,distance:0,steering:0};
  const get=()=>({...car});
  function step(dt,throttle=0,steer=0,brake=false,accept=()=>true){
   if(![dt,throttle,steer].every(Number.isFinite)||dt<0||dt>.1)throw Error('Invalid vehicle step');
   throttle=Math.max(-1,Math.min(1,throttle));steer=Math.max(-1,Math.min(1,steer));
-  car.speed=Math.max(-3,Math.min(12,car.speed+throttle*4.5*dt));
-  if(!throttle)car.speed*=Math.exp(-1.4*dt);
-  if(brake)car.speed*=Math.exp(-8*dt);
-  const yaw=car.yaw+steer*1.35*dt*Math.min(1,Math.abs(car.speed)/2)*Math.sign(car.speed);
-  const dx=-Math.sin(yaw)*car.speed*dt,dz=-Math.cos(yaw)*car.speed*dt;
-  const next=space.move(car,dx,dz),moved=Math.hypot(next.x-car.x,next.z-car.z),requested=Math.hypot(dx,dz);
-  // The footprint envelope is conservative, and the physics adapter may reject a step.
-  if(!accept(car,{...next,yaw})){car.speed=0;return get();}
-  car.x=next.x;car.z=next.z;car.yaw=yaw;car.distance+=moved;
-  if(requested>.001&&moved<requested*.5)car.speed=0;
+  // Small bounded integration intervals keep sweep distance consistent.
+  const n=Math.max(1,Math.ceil(dt*120-1e-9)),h=dt/n;
+  for(let i=0;i<n;i++){
+   car.steering+=(steer-car.steering)*(1-Math.exp(-10*h));
+   // Reverse torque first decelerates a moving car rather than instantly reversing it.
+   const acceleration=throttle*4.5;
+   car.speed=Math.max(-3,Math.min(12,car.speed+acceleration*h));
+   if(!throttle)car.speed*=Math.exp(-1.4*h);
+   if(brake)car.speed*=Math.exp(-8*h);
+   if(Math.abs(car.speed)<.004)car.speed=0;
+   const turn=1.35*Math.min(1,Math.abs(car.speed)/2)/(1+.035*car.speed*car.speed);
+   const yaw=car.yaw+car.steering*turn*h*Math.sign(car.speed);
+   const dx=-Math.sin(yaw)*car.speed*h,dz=-Math.cos(yaw)*car.speed*h;
+   const next=space.move(car,dx,dz),moved=Math.hypot(next.x-car.x,next.z-car.z),requested=Math.hypot(dx,dz);
+   // Do not translate by sideways sliding along an artificial corridor edge.
+   if(!accept(car,{...next,yaw})||(requested>.001&&Math.hypot(next.x-car.x-dx,next.z-car.z-dz)>requested*.35)){
+    car.speed=0;break;
+   }
+   car.x=next.x;car.z=next.z;car.yaw=yaw;car.distance+=moved;
+   if(requested>.001&&moved<requested*.5){car.speed=0;break;}
+  }
   return get();
  }
- return {get,step,reset:()=>{car={...spawn,speed:0,distance:0};return get();}};
+ return {get,step,reset:()=>{car={...spawn,speed:0,distance:0,steering:0};return get();}};
 }
