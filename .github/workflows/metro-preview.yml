@@ -1,0 +1,53 @@
+name: Metro 0.3E — district import and streaming verification
+on:
+  push:
+    branches: [dev-metro-0.3e]
+    paths: ['.github/workflows/metro-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: metro-import
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify geographic and tile contracts
+        run: node --test tests/osm-normalize.test.js tests/metro-contract.test.js tests/tile-store.test.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-map-preview
+          run-id: 47503748284
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Import bounded metropolitan districts
+        run: node tools/import-metro.js
+      - name: Prepare local Three.js distribution
+        run: |
+          npm install --no-audit --no-fund
+          mkdir -p metro-preview/vendor
+          cp node_modules/three/build/three.module.js node_modules/three/build/three.core.js metro-preview/vendor/
+          cp node_modules/three/LICENSE metro-preview/vendor/THREE-LICENSE.txt
+      - run: npx playwright install --with-deps chromium
+      - name: Verify district transitions and tile resource bounds
+        run: |
+          python3 -m http.server 4185 --bind 127.0.0.1 --directory metro-preview >/tmp/metro-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4185/ >/dev/null && break; sleep 1; done
+          node tests/metro-browser.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metro-streaming-preview
+          path: metro-preview/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metro-streaming-audit
+          path: metro-reports/
+          if-no-files-found: ignore
