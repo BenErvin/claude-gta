@@ -14,8 +14,8 @@ export function inside(x,z,p){
  }
  return hit;
 }
-export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES){
- const roads=new Map(),buildings=new Map(),segments=[];
+export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES,{landscape=false}={}){
+ const roads=new Map(),buildings=new Map(),greenSpaces=new Map(),segments=[];
  const add=(index,obj,minX,minZ,maxX,maxZ)=>{
   for(let x=Math.floor(minX/CELL);x<=Math.floor(maxX/CELL);x++)for(let z=Math.floor(minZ/CELL);z<=Math.floor(maxZ/CELL);z++){
    const k=x+','+z;if(!index.has(k))index.set(k,[]);index.get(k).push(obj);
@@ -25,6 +25,8 @@ export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES){
  for(const f of map.features){
   if(f.type==='building'||f.type==='water'){
    const b=f.bounds;add(buildings,f,b.minX-radius,b.minZ-radius,b.maxX+radius,b.maxZ+radius);
+  }else if(landscape&&['park','beach'].includes(f.type)){
+   const b=f.bounds;add(greenSpaces,f,b.minX,b.minZ,b.maxX,b.maxZ);
   }else if(f.type==='road'&&classes.has(f.class)&&!f.bridge&&!f.tunnel&&!f.layer){
    const w=f.width/2;
    if(w<=radius+.05)continue;
@@ -39,10 +41,11 @@ export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES){
  function blocked(x,z){
   return near(buildings,x,z).some(f=>inside(x,z,f.points)||f.points.slice(1).some((p,i)=>segmentDistance(x,z,f.points[i],p)<radius));
  }
+ function onLandscape(x,z){return landscape&&near(greenSpaces,x,z).some(f=>inside(x,z,f.points));}
  function supported(x,z){
   const b=map.extent;
   if(!Number.isFinite(x)||!Number.isFinite(z)||x<b.minX+radius||x>b.maxX-radius||z<b.minZ+radius||z>b.maxZ-radius)return false;
-  return near(roads,x,z).some(s=>segmentDistance(x,z,s.a,s.b)<=s.w-radius);
+  return onLandscape(x,z)||near(roads,x,z).some(s=>segmentDistance(x,z,s.a,s.b)<=s.w-radius);
  }
  const valid=(x,z)=>supported(x,z)&&!blocked(x,z);
  function spawn(){
@@ -63,5 +66,5 @@ export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES){
   }
   return {...p,x,z};
  }
- return {segments,valid,supported,blocked,spawn,move};
+ return {segments,valid,supported,blocked,spawn,move,onLandscape};
 }
