@@ -1,13 +1,5 @@
 name: Map 0.3 — South Beach import and audit
 on:
-  push:
-    branches: [dev-map-0.3]
-    paths:
-      - 'tools/osm-*.js'
-      - 'tools/import-osm.js'
-      - 'tests/osm-*.js'
-      - 'map-preview/**'
-      - '.github/workflows/map-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
