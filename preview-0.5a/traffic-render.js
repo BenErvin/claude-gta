@@ -1,0 +1,20 @@
+import * as THREE from 'three';
+import {createTraffic} from './traffic.js';
+export function addTraffic(scene,map,spawn){
+ const sim=createTraffic(map,spawn),n=sim.cars.length,mat=new THREE.MeshStandardMaterial({roughness:.53,metalness:.12});
+ const dummy=new THREE.Object3D(),color=new THREE.Color();
+ const parts=[
+ {g:new THREE.BoxGeometry(1.78,.55,3.95),y:.68,x:0,z:0,paint:true},
+ {g:new THREE.BoxGeometry(1.5,.46,1.9),y:1.17,x:0,z:.03,color:0x263c48},
+ {g:new THREE.BoxGeometry(1.53,.12,1.81),y:1.46,x:0,z:.03,paint:true},
+ {g:new THREE.BoxGeometry(1.65,.13,.08),y:.43,x:0,z:-2,color:0xaab1b4},
+ {g:new THREE.BoxGeometry(1.65,.13,.08),y:.43,x:0,z:2,color:0xaab1b4}
+ ];
+ for(const x of [-.61,.61]){parts.push({g:new THREE.BoxGeometry(.34,.13,.06),y:.76,x,z:-2,color:0xf8e8c0},{g:new THREE.BoxGeometry(.34,.13,.06),y:.76,x,z:2,color:0xb23939});}
+ for(const x of [-.88,.88])for(const z of [-1.23,1.23]){const g=new THREE.CylinderGeometry(.33,.33,.24,12);g.rotateZ(Math.PI/2);parts.push({g,y:.36,x,z,color:0x25292d});}
+ const palette=[0x347b87,0xb3a18c,0x924850,0x707986,0xd2c9a9,0x45554d];
+ const meshes=parts.map(p=>{const m=new THREE.InstancedMesh(p.g,mat,n);m.frustumCulled=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);for(let i=0;i<n;i++)m.setColorAt(i,color.set(p.paint?palette[sim.cars[i].style]:p.color));scene.add(m);return m;});
+ function update(){for(let k=0;k<parts.length;k++){const p=parts[k],m=meshes[k];for(let i=0;i<n;i++){const c=sim.cars[i],co=Math.cos(c.yaw),si=Math.sin(c.yaw);dummy.position.set(c.x+p.x*co+p.z*si,p.y+.06,c.z-p.x*si+p.z*co);dummy.rotation.set(0,c.yaw,0);dummy.scale.set(1,1,1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.instanceMatrix.needsUpdate=true;}}
+ update();
+ return {tick(dt,near){sim.tick(dt,near);update();},report:sim.report,valid:sim.valid,state:()=>sim.cars.map(c=>({id:c.id,x:c.x,z:c.z,yaw:c.yaw,stationary:c.stationary}))};
+}
