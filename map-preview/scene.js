@@ -78,9 +78,9 @@ async function main(){
  function strip(f){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(roadTriangles(f.points,f.width/2,['footway','steps','path','cycleway','pedestrian'].includes(f.class)?.085:.05),3));g.computeVertexNormals();return g;
  }
- const roadWalk=createWalkSpace(map,.32,undefined,{landscape:true}),roadDrive=createWalkSpace(map,2.2,DRIVE_CLASSES);
+ const roadWalk=createWalkSpace(map,.32,undefined,{landscape:true}),roadDrive=createWalkSpace(map,1.0,DRIVE_CLASSES);
  const solids=[];
- const walk=createFreeSpace(map,landMask,roadWalk,.32,solids),driveSpace=createFreeSpace(map,landMask,roadDrive,2.2,solids);
+ const walk=createFreeSpace(map,landMask,roadWalk,.32,solids),driveSpace=createFreeSpace(map,landMask,roadDrive,1.0,solids);
  const spawn=walk.spawn(),driveSpawn=driveSpace.spawn(),driver=createDriver(driveSpace,driveSpawn);
  report.terrain={...landMask.report,...landRender};
  let driving=false,car=null,physics=null;
