@@ -1,0 +1,19 @@
+{
+  "name": "biscayne-drift",
+  "version": "0.2.0-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node --test tests/engine-contract.test.js"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "@dimforge/rapier3d-compat": "0.19.1"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
+  }
+}
