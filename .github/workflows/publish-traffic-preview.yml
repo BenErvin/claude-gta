@@ -1,0 +1,56 @@
+name: Publish verified South Beach traffic preview
+on:
+  push:
+    branches: [dev-traffic-0.4c]
+    paths: ['.github/workflows/publish-traffic-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-south-beach-driving-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-traffic-preview
+          run-id: 47507290295
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-traffic-preview
+      - name: Validate and publish only verified preview files
+        env:
+          SNAPSHOT: ${{ runner.temp }}/verified-traffic-preview
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, json, shutil
+          source=Path(os.environ['SNAPSHOT'])
+          allowed={'DATA-LICENSE.md','data/audit.json','data/map.json','data/osm-raw.json','index.html','scene.html','scene.js','walk.js','terrain.js','survey-physics.js','decorate.js','visual-design.js','population.js','people.js','traffic.js','traffic-render.js','vendor/THREE-LICENSE.txt','vendor/three.core.js','vendor/three.module.js','vendor/rapier.mjs','vendor/RAPIER-LICENSE.txt'}
+          actual={str(p.relative_to(source)) for p in source.rglob('*') if p.is_file()}
+          assert actual==allowed, (actual-allowed,allowed-actual)
+          m=json.loads((source/'data/map.json').read_text())
+          assert len(m['features'])==3056 and m['source']['timestamp']=='2026-12-05T09:20:21Z'
+          dest=Path('preview-0.4c')
+          for rel in sorted(allowed):
+              p=source/rel
+              assert not p.is_symlink()
+              q=dest/rel
+              if q.exists():
+                  assert p.read_bytes()==q.read_bytes(), f'Existing preview differs: {rel}'
+              else:
+                  q.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,q)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- preview-0.4c/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Publish verified South Beach traffic preview 0.4C'
+          git push origin HEAD:main
