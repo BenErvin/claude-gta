@@ -20,7 +20,7 @@ import {createLandMask,createFreeSpace} from './free-terrain.js';
 import {renderLandMask} from './terrain-render.js';
 import {addStreetQuality} from './street-quality.js';
 import {createRetroCharacter} from './retro-human.js';
-import {createRetroArt,addRetroArchitecture,facadeColor} from './retro-art.js';
+import {createRetroArt,addRetroArchitecture,facadeColor,roofColor} from './retro-art.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
 async function main(){
@@ -66,7 +66,7 @@ async function main(){
    const a=groups.get(key);
    const pos=g.attributes.position.array,norm=g.attributes.normal.array;
    for(let i=0;i<pos.length;i++){if(!Number.isFinite(pos[i])||!Number.isFinite(norm[i]))throw Error('Nonfinite triangle');a.p.push(pos[i]);a.n.push(norm[i]);}
-   if(tint)for(let i=0;i<pos.length;i+=3){const roof=norm[i+1]>.8;const c=roof?new THREE.Color(0xb9b2a0):tint;a.c.push(c.r,c.g,c.b);}
+   if(tint)for(let i=0;i<pos.length;i+=3){const roof=norm[i+1]>.8;const c=roof?tint.clone().lerp(new THREE.Color(0x777b79),.45):tint;a.c.push(c.r,c.g,c.b);}
    if(g!==geo)g.dispose();geo.dispose();
  }
  function poly(f,height=0){
