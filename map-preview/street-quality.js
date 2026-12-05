@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import {planStreetQuality} from './street-quality-plan.js';
 export function addStreetQuality(scene,map,segments,spawn,land,materials,existing){
  const plan=planStreetQuality(map,segments,spawn,land,existing),dummy=new THREE.Object3D();
- const paver=materials.path.clone();paver.color.set(0xb8b8ae);paver.roughness=.94;
+ const paver=materials.path.clone();paver.color.set(0xb8b8ae);paver.roughness=.94;paver.polygonOffset=true;paver.polygonOffsetFactor=-3;paver.polygonOffsetUnits=-6;
  const curb=new THREE.MeshLambertMaterial({color:0x9b9a92,roughness:.95}),paint=new THREE.MeshLambertMaterial({color:0xe4d2a4,roughness:.83});
  function batch(list,g,mat,height){
   if(!list.length)return;
   const mesh=new THREE.InstancedMesh(g,mat,list.length);
-  list.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.w,height,p.l);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+  list.forEach((p,i)=>{dummy.position.set(p.x,p.y+(mat===paver?.045:mat===curb?.045:0),p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.w,height,p.l);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;scene.add(mesh);
  }
  batch(plan.paving,new THREE.BoxGeometry(1,.02,1),paver,1);
