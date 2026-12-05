@@ -1,0 +1,12 @@
+{
+  "name": "OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "url": "https://www.openstreetmap.org/copyright",
+  "extractProvider": "BBBike",
+  "provenance": {
+    "url": "https://download.bbbike.org/osm/bbbike/Miami/Miami.osm.pbf",
+    "retrievedAt": "2026-12-05T10:32:13.883963+00:00",
+    "sha256": "beb8de85e072ba8cf3d89f59a37c7014fe61aab624d8147d9c05d53936ebe663",
+    "bytes": 18879005
+  }
+}
