@@ -149,6 +149,11 @@ try{
    await page.evaluate(()=>window.__survey.walk.step(1,0));
    const stopped=await page.evaluate(()=>window.__survey.walk.state());
    assert.equal(stopped.x,pos.x);assert.equal(stopped.z,pos.z);
+   const indoor=await page.evaluate(()=>{const s=window.__survey.shops,a=s.room();s.indoorStep(0,-8);const b=s.room();s.indoorStep(12,0);const c=s.room();return {a,b,c};});
+   assert.ok(indoor.a.valid&&indoor.b.valid&&indoor.c.valid);
+   assert.ok(indoor.a.colliders>0&&indoor.a.z-indoor.b.z>1);
+   assert.ok(indoor.b.z>-2.2&&Math.abs(indoor.c.x)<4.38);
+   await page.screenshot({path:'map-reports/walkable-'+store.id+'.png'});
    const item=store.items[0];await page.locator('[data-item="'+item.id+'"]').click();
    const after=await page.evaluate(()=>window.__survey.shops.state());
    assert.equal(after.balance,before.balance-item.price);
@@ -180,5 +185,19 @@ try{
  }
  await fs.writeFile('map-reports/model-audit.json',JSON.stringify(model,null,2));
  console.log('Model audit',JSON.stringify(model));
+ assert.deepEqual(errors,[]);
+ await page.locator('#courier').click();
+ const courier=await page.evaluate(()=>{const s=window.__survey,w=s.walk,balance=s.shops.state().balance;for(const p of s.courier.points){const q=w.state();w.step(p.x-q.x,p.z-q.z);}const final=s.courier.state();const after=s.shops.state().balance;const p=s.courier.points[1],q=w.state();w.step(p.x-q.x,p.z-q.z);return {final,balance,after,again:s.shops.state().balance};});
+ assert.ok(courier.final.complete&&courier.after===courier.balance+25&&courier.again===courier.after);
+ await page.screenshot({path:'map-reports/courier.png'});
+ await page.locator('#quality').click();assert.equal(await page.evaluate(()=>window.__survey.performance.quality()),'economy');
+ await page.locator('#walk').click();
+ await page.evaluate(()=>window.__survey.performance.reset());
+ await page.waitForFunction(()=>window.__survey.performance.summary().samples>=12,{},{timeout:90000});
+ const perf=await page.evaluate(()=>({profile:window.__survey.performance.summary(),metrics:window.__survey.metrics()}));
+ assert.ok(perf.profile.samples>=12&&perf.profile.meanMs>0&&Number.isFinite(perf.profile.p95Ms));
+ assert.ok(perf.metrics.geometries>0&&perf.metrics.textures>0);
+ await fs.writeFile('map-reports/systems-audit.json',JSON.stringify({courier,perf},null,2));
+ console.log('Systems audit',JSON.stringify({courier,perf}));
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}
