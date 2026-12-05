@@ -1,7 +1,7 @@
 // Fictional ambient traffic; bounded route loops, not a traffic-law or rigid-body simulation.
 import {createWalkSpace} from './walk.js';
 import {DRIVE_CLASSES} from './terrain.js';
-export function createTraffic(map,spawn,{moving=20,parked=12}={}){
+export function createTraffic(map,spawn,{moving=60,parked=36}={}){
  const space=createWalkSpace(map,2.2,DRIVE_CLASSES);
  const candidates=[];
  for(const s of space.segments){
@@ -16,7 +16,7 @@ export function createTraffic(map,spawn,{moving=20,parked=12}={}){
   candidates.push({a,dx,dz,len,id:s.id,dist:Math.hypot(p.x-spawn.x,p.z-spawn.z),samples});
  }
  candidates.sort((a,b)=>a.dist-b.dist);
- const selected=[],cars=[];
+ const selected=[],cars=[];let clock=0;
  for(const r of candidates){
   if(cars.length>=moving+parked)break;
   // Keep separate route envelopes, so the ambient cars do not cross one another.
@@ -28,8 +28,11 @@ export function createTraffic(map,spawn,{moving=20,parked=12}={}){
  }
  function tick(dt,near=[]){
   if(!Number.isFinite(dt)||dt<0||dt>.1)throw Error('Invalid traffic step');
+  clock+=dt;
   for(const c of cars){
    if(c.stationary)continue;
+   const phase=(clock+c.id%4*7)%32;if(phase>=20&&((c.dir>0&&c.t>c.route.len-9)||(c.dir<0&&c.t<9)))continue;
+   if(cars.some(o=>o!==c&&Math.hypot(o.x-c.x,o.z-c.z)<5&&((o.x-c.x)*c.route.dx+(o.z-c.z)*c.route.dz)*c.dir>0))continue;
    if(near.some(p=>Math.hypot(p.x-c.x,p.z-c.z)<7))continue;
    const r=c.route;let t=c.t+c.dir*c.speed*dt,dir=c.dir;
    if(t>r.len){t=2*r.len-t;dir=-1;}else if(t<0){t=-t;dir=1;}
