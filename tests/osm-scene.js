@@ -165,4 +165,20 @@ try{
  await fs.writeFile('map-reports/shops-audit.json',JSON.stringify({shops,final},null,2));
  console.log('Shops audit',JSON.stringify({shops,balance:final.balance,inventory:final.inventory}));
  assert.deepEqual(errors,[]);
+ const model=await page.evaluate(()=>({models:window.__survey.models.report,population:window.__survey.population.report()}));
+ assert.ok(model.models.characterParts>=25);
+ assert.equal(model.models.vehicles.length,3);
+ assert.equal(model.population.instancedPartTypes,8);
+ await page.locator('#walk').click();
+ await page.screenshot({path:'map-reports/articulated-character.png'});
+ for(const [i,name] of ['Aster','Mistral','Cove'].entries()){
+  await page.locator('#vehicle-model').selectOption(String(i));await page.locator('#drive').click();
+  assert.equal(await page.evaluate(()=>window.__survey.models.selected()),name);
+  const s=await page.evaluate(()=>{const d=window.__survey.drive;for(let k=0;k<30;k++)d.step(1/60,1,0,false);return d.state();});
+  assert.ok(s.valid&&s.hasRoad&&Number.isFinite(s.speed)&&s.distance>0);
+  await page.screenshot({path:'map-reports/vehicle-'+name+'.png'});
+ }
+ await fs.writeFile('map-reports/model-audit.json',JSON.stringify(model,null,2));
+ console.log('Model audit',JSON.stringify(model));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
