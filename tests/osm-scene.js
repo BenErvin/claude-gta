@@ -132,4 +132,37 @@ try{
  await fs.writeFile('map-reports/street-audit.json',JSON.stringify(streets,null,2));
  console.log('Street audit',JSON.stringify(streets));
  assert.deepEqual(errors,[]);
+ const initial=await page.evaluate(()=>window.__survey.shops.state());
+ assert.equal(initial.stores.length,3);assert.equal(initial.balance,100);
+ const shops=[];
+ for(const store of initial.stores){
+   await page.locator('#shop-select').selectOption(store.id);
+   await page.locator('#shop-visit').click();
+   assert.ok(await page.evaluate(()=>window.__survey.walk.state().valid));
+   const baseline=await page.evaluate(()=>window.__survey.metrics().frames);
+   await page.locator('#shop-enter').click();
+   await page.waitForFunction(()=>document.querySelector('#shop-panel').open);
+   await page.waitForFunction(n=>window.__survey.metrics().frames>n,baseline);
+   const before=await page.evaluate(()=>window.__survey.shops.state());
+   const pos=await page.evaluate(()=>window.__survey.walk.state());
+   await page.keyboard.press('w');
+   await page.evaluate(()=>window.__survey.walk.step(1,0));
+   const stopped=await page.evaluate(()=>window.__survey.walk.state());
+   assert.equal(stopped.x,pos.x);assert.equal(stopped.z,pos.z);
+   const item=store.items[0];await page.locator('[data-item="'+item.id+'"]').click();
+   const after=await page.evaluate(()=>window.__survey.shops.state());
+   assert.equal(after.balance,before.balance-item.price);
+   assert.equal(after.inventory[item.id],1);
+   assert.equal(after.stores.find(s=>s.id===store.id).items[0].stock,7);
+   await page.screenshot({path:'map-reports/shop-'+store.id+'.png'});
+   await page.locator('#shop-exit').click();
+   assert.equal(await page.evaluate(()=>window.__survey.shops.state().active),null);
+   assert.ok(await page.evaluate(()=>window.__survey.walk.state().valid));
+   shops.push({id:store.id,item:item.id,balance:after.balance});
+ }
+ const final=await page.evaluate(()=>window.__survey.shops.state());
+ assert.equal(final.purchases,3);assert.equal(final.balance,85);
+ await fs.writeFile('map-reports/shops-audit.json',JSON.stringify({shops,final},null,2));
+ console.log('Shops audit',JSON.stringify({shops,balance:final.balance,inventory:final.inventory}));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
