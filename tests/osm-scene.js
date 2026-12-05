@@ -61,4 +61,26 @@ try{
  if(exited){assert.equal(await page.evaluate(()=>window.__survey.walk.state().valid),true);}
  else{await page.locator('#walk').click();assert.equal(await page.evaluate(()=>window.__survey.walk.state().valid),true);}
  assert.deepEqual(errors,[]);
+ const visual=await page.evaluate(()=>window.__survey.visual.report);
+ assert.ok(visual.windows>1000&&visual.illuminatedWindows>0);
+ assert.ok(visual.palms>0);
+ await page.locator('#tour').click();
+ const tour=await page.evaluate(()=>{
+  const s=window.__survey,w=s.walk,baseline=s.metrics().frames;
+  for(const p of s.tour.points){const q=w.state();w.step(p.x-q.x,p.z-q.z);}
+  return {state:s.tour.state(),player:w.state(),baseline};
+ });
+ assert.ok(tour.state.finished&&tour.state.reward===100&&tour.player.valid);
+ await page.waitForFunction(n=>window.__survey.metrics().frames>n,tour.baseline);
+ await page.screenshot({path:'map-reports/detail-day.png'});
+ for(const mode of ['Golden hour','Night']){
+   const frame=await page.evaluate(()=>window.__survey.metrics().frames);
+   await page.locator('#light').click();
+   await page.waitForFunction(n=>window.__survey.metrics().frames>n,frame);
+   assert.equal(await page.evaluate(()=>window.__survey.visual.lighting()),mode);
+   await page.screenshot({path:'map-reports/detail-'+mode.toLowerCase().replace(' ','-')+'.png'});
+ }
+ await fs.writeFile('map-reports/visual-audit.json',JSON.stringify({visual,tour},null,2));
+ console.log('Visual audit',JSON.stringify({visual,tour}));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
