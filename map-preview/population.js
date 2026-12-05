@@ -13,7 +13,7 @@ export function createPopulation(map,spawn,limit=64){
  const people=[],chosen=new Set(),count=Math.min(limit,routes.length);
  // Reserve some nearby people; distribute the remainder across the surveyed area.
  for(let i=0;i<count;i++){
-  const index=i<16?i:Math.floor(16+(i-16)*(routes.length-16)/Math.max(1,count-16));
+  const local=Math.min(count,Math.max(16,Math.floor(count*.28)));const index=i<local?i:Math.floor(local+(i-local)*(routes.length-local)/Math.max(1,count-local));
   if(chosen.has(index))continue;chosen.add(index);
   const r=routes[index],t=r.len*(.2+((i*37)%59)/100);
   people.push({id:i,route:r,t,dir:i%2?1:-1,speed:.85+(i%5)*.14,phase:i*.71,style:i%12,x:r.a.x+r.dx*t,z:r.a.z+r.dz*t,yaw:0});
