@@ -1,0 +1,47 @@
+name: Life 0.4B — South Beach ambient population verification
+on:
+  push:
+    branches: [dev-life-0.4b]
+    paths: ['.github/workflows/life-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify procedural detail and gameplay contracts
+        run: node --test tests/walk-contract.test.js tests/terrain-contract.test.js tests/visual-contract.test.js tests/population-contract.test.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-visual-preview
+          run-id: 47506639633
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Use previously verified map and engine files
+        run: |
+          cp -r snapshot/data snapshot/vendor map-preview/
+          node -e "const m=require('./map-preview/data/map.json');if(m.features.length!==3056||m.source.timestamp!=='2026-12-05T09:20:21Z')process.exit(1)"
+          npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Verify movement, driving, detail, lighting and activity
+        run: |
+          python3 -m http.server 4183 --bind 127.0.0.1 --directory map-preview >/tmp/visual-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4183/scene.html >/dev/null && break; sleep 1; done
+          node tests/osm-scene.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: south-beach-life-preview
+          path: map-preview/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: south-beach-life-audit
+          path: map-reports/
+          if-no-files-found: ignore
