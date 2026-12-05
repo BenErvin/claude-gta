@@ -1,0 +1,52 @@
+name: Map 0.3B — 3D geographic survey
+on:
+  push:
+    branches: [dev-map-0.3]
+    paths:
+      - 'map-preview/scene.*'
+      - 'tests/osm-scene.js'
+      - '.github/workflows/map-scene.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  survey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Retrieve verified OSM snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: south-beach-map-preview
+          run-id: 47503748284
+          github-token: ${{ github.token }}
+          path: snapshot
+      - name: Install dependencies and prepare static scene
+        run: |
+          npm install --no-audit --no-fund
+          mkdir -p map-preview/vendor
+          cp -r snapshot/data map-preview/
+          cp node_modules/three/build/three.module.js node_modules/three/build/three.core.js map-preview/vendor/
+          cp node_modules/three/LICENSE map-preview/vendor/THREE-LICENSE.txt
+          node -e "const m=require('./map-preview/data/map.json');if(m.features.length!==3056||m.source.timestamp!=='2026-12-05T09:20:21Z')process.exit(1)"
+      - run: npx playwright install --with-deps chromium
+      - name: Render and inspect 3D survey
+        run: |
+          python3 -m http.server 4183 --bind 127.0.0.1 --directory map-preview >/tmp/map-scene.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4183/scene.html >/dev/null && break; sleep 1; done
+          node tests/osm-scene.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: south-beach-3d-preview
+          path: map-preview/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: south-beach-3d-audit
+          path: map-reports/
+          if-no-files-found: ignore
