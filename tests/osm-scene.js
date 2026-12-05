@@ -6,7 +6,7 @@ const browser=await chromium.launch({headless:true,args:['--mute-audio','--enabl
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:4183/scene.html');
+ await page.goto('http://127.0.0.1:4183/scene.html?debug=1');
  await page.waitForFunction(()=>window.__survey?.metrics().frames>0,{},{timeout:45000});
  const data=await page.evaluate(()=>({report:window.__survey.report,metrics:window.__survey.metrics(),counts:window.__survey.counts,source:window.__survey.source}));
  await fs.writeFile('map-reports/scene-audit.json',JSON.stringify(data,null,2));
@@ -257,5 +257,15 @@ try{
  assert.ok(free.drive&&free.drive.final.valid&&!free.drive.final.hasRoad);
  await page.screenshot({path:'map-reports/free-roam-off-road.png'});
  await fs.writeFile('map-reports/free-roam-audit.json',JSON.stringify(free,null,2));console.log('Free roam audit',JSON.stringify(free));
+ assert.deepEqual(errors,[]);
+ const quality=await page.evaluate(()=>({report:window.__survey.streetQuality.report,valid:window.__survey.streetQuality.valid()}));
+ assert.ok(quality.report.paving>50&&quality.report.paint>0&&quality.report.nearSpawn>0&&quality.valid);
+ await page.goto('http://127.0.0.1:4183/scene.html');
+ await page.waitForFunction(()=>window.__survey?.walk.state().walking&&window.__survey.metrics().frames>0,{},{timeout:120000});
+ assert.ok(await page.evaluate(()=>document.body.classList.contains('compact-hud')));
+ assert.ok(await page.evaluate(()=>window.__survey.realism.shadows()));
+ await page.screenshot({path:'map-reports/player-view-at-spawn.png'});
+ await page.locator('#hud-toggle').click();assert.ok(await page.locator('#textures').isVisible());
+ await fs.writeFile('map-reports/street-quality-audit.json',JSON.stringify(quality,null,2));console.log('Street quality audit',JSON.stringify(quality));
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}
