@@ -8,6 +8,8 @@ import {addTraffic} from './traffic-render.js';
 import {addStreetDetails} from './street-render.js';
 import {surfaceUV,applySurfaceMaps} from './surface-maps.js';
 import {makeTour} from './visual-design.js';
+import {createShops,findShopSites} from './shops.js';
+import {createShopRooms} from './shop-rooms.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
 async function main(){
@@ -18,6 +20,7 @@ async function main(){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
  renderer.clippingPlanes=[new THREE.Plane(new THREE.Vector3(1,0,0),-b.minX),new THREE.Plane(new THREE.Vector3(-1,0,0),b.maxX),new THREE.Plane(new THREE.Vector3(0,0,1),-b.minZ),new THREE.Plane(new THREE.Vector3(0,0,-1),b.maxZ)];
+ const worldClipping=renderer.clippingPlanes;
  const camera=new THREE.PerspectiveCamera(55,1,.5,6500),target=new THREE.Vector3();
  const hemi=new THREE.HemisphereLight(0xe5f5ff,0xb7aa91,2.1);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xffe5c2,2.9);sun.position.set(-250,500,180);scene.add(sun);
@@ -102,6 +105,10 @@ async function main(){
  const traffic=addTraffic(scene,map,spawn);report.traffic=traffic.report();
  const streets=addStreetDetails(scene,map,spawn,detail.palms);report.streets=streets.report;report.surfaceTextures=surfaces.textureCount;report.textureBaseBytes=surfaces.textureBaseBytes;
  if(!physics.hasRoad(spawn.x,spawn.z)||!physics.hasRoad(driveSpawn.x,driveSpawn.z))throw Error('Survey spawn lacks road collider');
+ const shopSites=findShopSites(streets.signs,walk.segments,(x,z)=>walk.valid(x,z)&&physics.hasRoad(x,z));
+ const shops=createShops(shopSites),rooms=createShopRooms();report.shops=shopSites.length;
+ const shopMarkerGeometry=new THREE.RingGeometry(.4,.65,24),shopMarkerMaterial=new THREE.MeshBasicMaterial({color:0x75ddd2,side:THREE.DoubleSide,depthWrite:false});
+ for(const site of shopSites){const m=new THREE.Mesh(shopMarkerGeometry,shopMarkerMaterial);m.rotation.x=-Math.PI/2;m.position.set(site.x,.14,site.z);scene.add(m);}
  const tour=makeTour(spawn,(x,z)=>walk.valid(x,z)&&physics.hasRoad(x,z));
  const marker=new THREE.Mesh(new THREE.RingGeometry(.68,1.02,32),new THREE.MeshBasicMaterial({color:0xffca70,side:THREE.DoubleSide,depthWrite:false}));marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
  const dayModes=[
@@ -128,6 +135,19 @@ async function main(){
  let showCorridor=true;$('corridor').onclick=()=>{showCorridor=!showCorridor;allowed.visible=walking&&showCorridor;$('corridor').textContent='Walk overlay: '+(showCorridor?'on':'off');dirty=true;};
  $('light').onclick=()=>setLighting(lightMode+1);
  $('tour').onclick=()=>{enterWalk();tour.start();showTour();dirty=true;};
+ const shopPanel=$('shop-panel'),shopSelect=$('shop-select');
+ for(const store of shops.state().stores){const opt=document.createElement('option');opt.value=store.id;opt.textContent=store.name;shopSelect.append(opt);}
+ function shopHUD(){const q=shops.state();$('wallet').textContent=q.balance+' credits · '+q.purchases+' purchases';const near=walking?q.stores.find(s=>Math.hypot(s.site.x-player.x,s.site.z-player.z)<=2.5):null;$('shop-enter').disabled=!near;$('shop-enter').textContent=near?'Enter '+near.name:'Enter nearby shop';}
+ function visitShop(id){if(shops.state().active)return false;const site=shopSites.find(s=>s.id===id);if(!site||!walk.valid(site.x,site.z)||!physics.hasRoad(site.x,site.z))return false;enterWalk();player={x:site.x,z:site.z,yaw:site.yaw};angle=site.yaw;keys.clear();dirty=true;shopHUD();return true;}
+ function paintShop(message=''){const q=shops.state(),store=q.stores.find(s=>s.id===q.active);if(!store)return;
+ $('shop-title').textContent=store.name;$('shop-balance').textContent=q.balance+' credits';$('shop-message').textContent=message;
+ $('shop-items').replaceChildren();for(const item of store.items){const b=document.createElement('button');b.dataset.item=item.id;b.textContent=item.name+' · '+item.price+' credits · '+item.stock+' left';b.disabled=item.stock===0||q.balance<item.price;b.onclick=()=>{const r=shops.buy(item.id);paintShop(r.ok?'Purchased '+r.name:r.reason);shopHUD();};$('shop-items').append(b);}
+ $('shop-inventory').textContent=Object.entries(q.inventory).map(([k,v])=>k+': '+v).join(' · ')||'Empty';
+ }
+ function enterShop(){if(!walking||shopPanel.open)return false;const store=shops.state().stores.find(s=>Math.hypot(s.site.x-player.x,s.site.z-player.z)<=2.5);if(!store||!shops.open(store.id,player))return false;keys.clear();paintShop();shopPanel.showModal();dirty=true;return true;}
+ function leaveShop(){shops.close();keys.clear();if(shopPanel.open)shopPanel.close();dirty=true;shopHUD();}
+ $('shop-visit').onclick=()=>visitShop(shopSelect.value);$('shop-enter').onclick=enterShop;$('shop-exit').onclick=leaveShop;shopPanel.addEventListener('cancel',e=>{e.preventDefault();leaveShop();});shopPanel.addEventListener('close',()=>{if(shops.state().active)leaveShop();});
+ shopHUD();
  function enterDrive(){car=driver.reset();walking=false;driving=true;avatar.visible=false;allowed.visible=false;carModel.visible=true;angle=car.yaw;elevation=.28;radius=7;target.set(car.x,1.1,car.z);keys.clear();dirty=true;}
  function exitDrive(){if(!driving)return false;const c=driver.get();const offsets=[2.8,-2.8];for(const o of offsets){const x=c.x+Math.cos(c.yaw)*o,z=c.z-Math.sin(c.yaw)*o;if(walk.valid(x,z)&&physics.hasRoad(x,z)){player={x,z,yaw:c.yaw};driving=false;walking=true;avatar.visible=true;allowed.visible=showCorridor;carModel.visible=false;angle=c.yaw;radius=5.8;dirty=true;return true;}}return false;}
  $('drive').onclick=enterDrive;$('exit').onclick=()=>{if(!exitDrive())$('error').textContent='No supported exit beside the vehicle; use Walk survey to reset.';};
@@ -138,13 +158,15 @@ async function main(){
  canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(drag.pan&&!walking&&!driving){const v=radius*.0016;target.x-=dx*v*Math.cos(angle)+dy*v*Math.sin(angle);target.z+=dx*v*Math.sin(angle)-dy*v*Math.cos(angle);}else{angle-=dx*.006;elevation=Math.max(.06,Math.min(1.54,elevation+dy*.005));}drag.x=e.clientX;drag.y=e.clientY;dirty=true;});
  canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
  canvas.addEventListener('wheel',e=>{e.preventDefault();radius=Math.max(6,Math.min(4500,radius*Math.exp(e.deltaY*.001)));dirty=true;},{passive:false});
- window.addEventListener('keydown',e=>{if(['w','a','s','d','shift',' '].includes(e.key.toLowerCase()))keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>keys.clear());
+ window.addEventListener('keydown',e=>{if(shopPanel.open)return;if(e.key.toLowerCase()==='e'&&!e.repeat){enterShop();return;}if(['w','a','s','d','shift',' '].includes(e.key.toLowerCase()))keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>keys.clear());
  function size(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();dirty=true;}
  new ResizeObserver(size).observe(canvas);size();
  let last=performance.now(),frames=0;
- function walkStep(dx,dz){const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&physics.hasRoad(next.x,next.z))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
+ function walkStep(dx,dz){if(shopPanel.open)return 0;const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&physics.hasRoad(next.x,next.z))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
  function driveStep(dt,throttle,steer,brake){car=driver.step(dt,throttle,steer,brake,(a,b)=>physics.hasRoad(b.x,b.z)&&physics.permits(a,b,'car'));dirty=true;return car;}
  function draw(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(shopPanel.open){if(dirty){const q=shops.state(),store=q.stores.find(s=>s.id===q.active),room=rooms.get(store?.theme);if(room){renderer.clippingPlanes=[];room.camera.aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);room.camera.updateProjectionMatrix();renderer.render(room.scene,room.camera);renderer.clippingPlanes=worldClipping;frames++;}dirty=false;}requestAnimationFrame(draw);return;}
+ shopHUD();
  if(walking||driving){population.tick(dt);traffic.tick(dt,[driving?car:player,...population.state()]);dirty=true;}
  if(driving&&(keys.size||Math.abs(car.speed)>.005)){driveStep(dt,(keys.has('w')?1:0)-(keys.has('s')?1:0),(keys.has('a')?1:0)-(keys.has('d')?1:0),keys.has(' '));angle=car.yaw;dirty=true;}
  else if(!driving&&keys.size){const v=walking?(keys.has('shift')?5.4:3.5)*dt:Math.max(8,radius*.4)*dt,dx=(keys.has('d')?1:0)-(keys.has('a')?1:0),dz=(keys.has('s')?1:0)-(keys.has('w')?1:0),n=Math.hypot(dx,dz)||1,mx=(dx*Math.cos(angle)+dz*Math.sin(angle))*v/n,mz=(-dx*Math.sin(angle)+dz*Math.cos(angle))*v/n;if(walking){walkStep(mx,mz);}else{target.x+=mx;target.z+=mz;}dirty=true;}
@@ -156,7 +178,7 @@ async function main(){
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' extruded buildings · '+report.groundRoadWays.toLocaleString()+' ground-level road/path ways · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured}};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured},shops:{state:shops.state,visit:visitShop,enter:enterShop,leave:leaveShop}};
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
