@@ -1,0 +1,209 @@
+{
+  "passed": true,
+  "errors": [],
+  "uniqueFeatures": 19071,
+  "tileCount": 454,
+  "tileFeatureReferences": 24875,
+  "counts": {
+    "road": 12320,
+    "building": 6670,
+    "park": 29,
+    "beach": 1,
+    "coastline": 34,
+    "water": 17
+  },
+  "districts": {
+    "southBeach": {
+      "region": {
+        "south": 25.764,
+        "west": -80.143,
+        "north": 25.783,
+        "east": -80.124
+      },
+      "extent": {
+        "minX": -802.46,
+        "minZ": -886.28,
+        "maxX": 1103.38,
+        "maxZ": 1218.63
+      },
+      "source": {
+        "name": "OpenStreetMap contributors",
+        "license": "ODbL-1.0",
+        "url": "https://www.openstreetmap.org/copyright",
+        "timestamp": null
+      },
+      "counts": {
+        "road": 1954,
+        "building": 1087,
+        "park": 6,
+        "beach": 1,
+        "coastline": 2,
+        "water": 6
+      },
+      "rejected": {
+        "invalid": 0,
+        "openPolygon": 0,
+        "degenerate": 0,
+        "outside": 71095,
+        "unsupported": 10,
+        "duplicate": 0
+      },
+      "tiles": 81
+    },
+    "downtown": {
+      "region": {
+        "south": 25.767,
+        "west": -80.207,
+        "north": 25.79,
+        "east": -80.184
+      },
+      "extent": {
+        "minX": -7222.15,
+        "minZ": -1661.77,
+        "maxX": -4915.08,
+        "maxZ": 886.28
+      },
+      "source": {
+        "name": "OpenStreetMap contributors",
+        "license": "ODbL-1.0",
+        "url": "https://www.openstreetmap.org/copyright",
+        "timestamp": null
+      },
+      "counts": {
+        "road": 5141,
+        "building": 1412,
+        "coastline": 8,
+        "park": 11,
+        "water": 4
+      },
+      "rejected": {
+        "invalid": 0,
+        "openPolygon": 0,
+        "degenerate": 0,
+        "outside": 67396,
+        "unsupported": 189,
+        "duplicate": 0
+      },
+      "tiles": 110
+    },
+    "brickell": {
+      "region": {
+        "south": 25.75,
+        "west": -80.213,
+        "north": 25.769,
+        "east": -80.187
+      },
+      "extent": {
+        "minX": -7824,
+        "minZ": 664.71,
+        "maxX": -5216,
+        "maxZ": 2769.61
+      },
+      "source": {
+        "name": "OpenStreetMap contributors",
+        "license": "ODbL-1.0",
+        "url": "https://www.openstreetmap.org/copyright",
+        "timestamp": null
+      },
+      "counts": {
+        "road": 3909,
+        "building": 2920,
+        "park": 10,
+        "coastline": 2
+      },
+      "rejected": {
+        "invalid": 0,
+        "openPolygon": 0,
+        "degenerate": 0,
+        "outside": 67273,
+        "unsupported": 47,
+        "duplicate": 0
+      },
+      "tiles": 99
+    },
+    "port": {
+      "region": {
+        "south": 25.768,
+        "west": -80.185,
+        "north": 25.785,
+        "east": -80.15
+      },
+      "extent": {
+        "minX": -5015.38,
+        "minZ": -1107.85,
+        "maxX": -1504.61,
+        "maxZ": 775.49
+      },
+      "source": {
+        "name": "OpenStreetMap contributors",
+        "license": "ODbL-1.0",
+        "url": "https://www.openstreetmap.org/copyright",
+        "timestamp": null
+      },
+      "counts": {
+        "road": 923,
+        "building": 612,
+        "coastline": 15,
+        "park": 3,
+        "water": 4
+      },
+      "rejected": {
+        "invalid": 0,
+        "openPolygon": 0,
+        "degenerate": 0,
+        "outside": 72489,
+        "unsupported": 115,
+        "duplicate": 0
+      },
+      "tiles": 129
+    },
+    "bay": {
+      "region": {
+        "south": 25.774,
+        "west": -80.185,
+        "north": 25.795,
+        "east": -80.142
+      },
+      "extent": {
+        "minX": -5015.38,
+        "minZ": -2215.69,
+        "maxX": -702.15,
+        "maxZ": 110.78
+      },
+      "source": {
+        "name": "OpenStreetMap contributors",
+        "license": "ODbL-1.0",
+        "url": "https://www.openstreetmap.org/copyright",
+        "timestamp": null
+      },
+      "counts": {
+        "road": 1722,
+        "building": 1446,
+        "coastline": 27,
+        "water": 7,
+        "park": 5
+      },
+      "rejected": {
+        "invalid": 0,
+        "openPolygon": 0,
+        "degenerate": 0,
+        "outside": 70857,
+        "unsupported": 97,
+        "duplicate": 0
+      },
+      "tiles": 158
+    }
+  },
+  "conflicts": 0,
+  "conversion": {
+    "missingWayReferences": 0,
+    "sourceFormat": "OSM XML",
+    "wayCount": 74161
+  },
+  "provenance": {
+    "url": "https://download.bbbike.org/osm/bbbike/Miami/Miami.osm.pbf",
+    "retrievedAt": "2026-12-05T10:32:13.883963+00:00",
+    "sha256": "beb8de85e072ba8cf3d89f59a37c7014fe61aab624d8147d9c05d53936ebe663",
+    "bytes": 18879005
+  }
+}
