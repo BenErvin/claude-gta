@@ -1,0 +1,50 @@
+name: Audit 1.0 — sustained session diagnostics
+on:
+  push:
+    branches: [dev-audit-1.0]
+    paths: ['.github/workflows/stress-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require successful integrated systems verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 40); do
+            status=$(gh api repos/${{ github.repository }}/actions/runs/47509642905 --jq '.status')
+            if [ "$status" = completed ]; then
+              test "$(gh api repos/${{ github.repository }}/actions/runs/47509642905 --jq '.conclusion')" = success
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: south-beach-systems-preview
+          run-id: 47509642905
+          github-token: ${{ github.token }}
+          path: verified
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Run muted sustained-session audit
+        run: |
+          python3 -m http.server 4183 --bind 127.0.0.1 --directory verified >/tmp/stress-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4183/scene.html >/dev/null && break; sleep 1; done
+          node tests/stress-audit.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sustained-session-audit
+          path: stress-reports/
+          if-no-files-found: ignore
