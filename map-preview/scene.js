@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {createWalkSpace} from './walk.js';
 import {roadTriangles,createDriver,DRIVE_CLASSES} from './terrain.js';
 import {createSurveyPhysics} from './survey-physics.js';
+import {decorate} from './decorate.js';
+import {makeTour} from './visual-design.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
 async function main(){
@@ -13,7 +15,7 @@ async function main(){
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
  renderer.clippingPlanes=[new THREE.Plane(new THREE.Vector3(1,0,0),-b.minX),new THREE.Plane(new THREE.Vector3(-1,0,0),b.maxX),new THREE.Plane(new THREE.Vector3(0,0,1),-b.minZ),new THREE.Plane(new THREE.Vector3(0,0,-1),b.maxZ)];
  const camera=new THREE.PerspectiveCamera(55,1,.5,6500),target=new THREE.Vector3();
- scene.add(new THREE.HemisphereLight(0xe5f5ff,0xb7aa91,2.1));
+ const hemi=new THREE.HemisphereLight(0xe5f5ff,0xb7aa91,2.1);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xffe5c2,2.9);sun.position.set(-250,500,180);scene.add(sun);
  const materials={tagged:new THREE.MeshStandardMaterial({color:0xe4ddd0,roughness:.85}),estimate:new THREE.MeshStandardMaterial({color:0xc4a27e,roughness:.9}),road:new THREE.MeshStandardMaterial({color:0x656c71,roughness:1,side:THREE.DoubleSide}),path:new THREE.MeshStandardMaterial({color:0xb4b6af,roughness:1,side:THREE.DoubleSide}),park:new THREE.MeshStandardMaterial({color:0x729b68,side:THREE.DoubleSide}),beach:new THREE.MeshStandardMaterial({color:0xd9c69e,side:THREE.DoubleSide}),water:new THREE.MeshStandardMaterial({color:0x5b9caa,side:THREE.DoubleSide})};
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(b.maxX-b.minX,b.maxZ-b.minZ),new THREE.MeshStandardMaterial({color:0x879b9d,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.set((b.minX+b.maxX)/2,-.12,(b.minZ+b.maxZ)/2);scene.add(ground);
@@ -90,7 +92,18 @@ async function main(){
  }
  physics=await createSurveyPhysics(groups);
  report.physics=physics.report;
+ const detail=decorate(scene,map,walk);report.detail=detail.report;
  if(!physics.hasRoad(spawn.x,spawn.z)||!physics.hasRoad(driveSpawn.x,driveSpawn.z))throw Error('Survey spawn lacks road collider');
+ const tour=makeTour(spawn,(x,z)=>walk.valid(x,z)&&physics.hasRoad(x,z));
+ const marker=new THREE.Mesh(new THREE.RingGeometry(.68,1.02,32),new THREE.MeshBasicMaterial({color:0xffca70,side:THREE.DoubleSide,depthWrite:false}));marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
+ const dayModes=[
+ {name:'Daylight',sky:0xb3cdd7,light:0xffe5c2,sun:2.9,hemi:2.1,position:[-250,500,180],night:false},
+ {name:'Golden hour',sky:0xd6aa8d,light:0xffc58a,sun:2.15,hemi:1.5,position:[-500,115,220],night:false},
+ {name:'Night',sky:0x172a43,light:0x9bb6eb,sun:.35,hemi:.65,position:[180,350,-250],night:true}
+ ];
+ let lightMode=0;
+ function setLighting(n){lightMode=(n+dayModes.length)%dayModes.length;const d=dayModes[lightMode];scene.background.set(d.sky);scene.fog.color.set(d.sky);sun.color.set(d.light);sun.intensity=d.sun;sun.position.set(...d.position);hemi.intensity=d.hemi;detail.setNight(d.night);$('light').textContent=d.name;dirty=true;}
+ function showTour(){const t=tour.state();marker.visible=walking&&t.active;if(t.marker)marker.position.set(t.marker.x,.13,t.marker.z);$('activity').textContent=t.finished?'Neighborhood walk complete · +100 exploration points':t.active?'Neighborhood walk '+t.next+'/'+t.total+' · '+t.marker.label:'Neighborhood walk: follow three markers to complete an activity.';}
  const lines=(a,color)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));const m=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color}));scene.add(m);};
  lines(bridge,0xffbc64);lines(tunnel,0xb593df);lines(coast,0x44e7e3);
  const tileGrid=new THREE.Group(),gridPoints=[];
@@ -103,6 +116,8 @@ async function main(){
  $('street').onclick=()=>{walking=driving=false;carModel.visible=false;avatar.visible=allowed.visible=false;$('walk').textContent='Walk survey';const road=map.features.find(f=>f.type==='road'&&f.class==='residential'&&!f.bridge&&!f.tunnel&&f.points.some(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20));if(road){const p=road.points.find(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20);target.set(p[0],1.5,p[1]);radius=20;elevation=.15;dirty=true;}};
  function enterWalk(){driving=false;carModel.visible=false;player={...spawn};walking=true;avatar.visible=allowed.visible=true;angle=spawn.yaw;elevation=.32;radius=5.8;target.set(player.x,1.12,player.z);$('walk').textContent='Reset walker';dirty=true;}
  $('walk').onclick=enterWalk;
+ $('light').onclick=()=>setLighting(lightMode+1);
+ $('tour').onclick=()=>{enterWalk();tour.start();showTour();dirty=true;};
  function enterDrive(){car=driver.reset();walking=false;driving=true;avatar.visible=false;allowed.visible=false;carModel.visible=true;angle=car.yaw;elevation=.28;radius=7;target.set(car.x,1.1,car.z);keys.clear();dirty=true;}
  function exitDrive(){if(!driving)return false;const c=driver.get();const offsets=[2.8,-2.8];for(const o of offsets){const x=c.x+Math.cos(c.yaw)*o,z=c.z-Math.sin(c.yaw)*o;if(walk.valid(x,z)&&physics.hasRoad(x,z)){player={x,z,yaw:c.yaw};driving=false;walking=true;avatar.visible=allowed.visible=true;carModel.visible=false;angle=c.yaw;radius=5.8;dirty=true;return true;}}return false;}
  $('drive').onclick=enterDrive;$('exit').onclick=()=>{if(!exitDrive())$('error').textContent='No supported exit beside the vehicle; use Walk survey to reset.';};
@@ -117,19 +132,20 @@ async function main(){
  function size(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();dirty=true;}
  new ResizeObserver(size).observe(canvas);size();
  let last=performance.now(),frames=0;
- function walkStep(dx,dz){const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&physics.hasRoad(next.x,next.z))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
+ function walkStep(dx,dz){const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&physics.hasRoad(next.x,next.z))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
  function driveStep(dt,throttle,steer,brake){car=driver.step(dt,throttle,steer,brake,(a,b)=>physics.hasRoad(b.x,b.z)&&physics.permits(a,b,'car'));dirty=true;return car;}
  function draw(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  if(driving&&(keys.size||Math.abs(car.speed)>.005)){driveStep(dt,(keys.has('w')?1:0)-(keys.has('s')?1:0),(keys.has('a')?1:0)-(keys.has('d')?1:0),keys.has(' '));angle=car.yaw;dirty=true;}
  else if(!driving&&keys.size){const v=walking?(keys.has('shift')?5.4:3.5)*dt:Math.max(8,radius*.4)*dt,dx=(keys.has('d')?1:0)-(keys.has('a')?1:0),dz=(keys.has('s')?1:0)-(keys.has('w')?1:0),n=Math.hypot(dx,dz)||1,mx=(dx*Math.cos(angle)+dz*Math.sin(angle))*v/n,mz=(-dx*Math.sin(angle)+dz*Math.cos(angle))*v/n;if(walking){walkStep(mx,mz);}else{target.x+=mx;target.z+=mz;}dirty=true;}
  if(dirty){
+ showTour();
  if(driving){target.set(car.x,1.1,car.z);carModel.position.set(car.x,.06,car.z);carModel.rotation.y=car.yaw;$('speed').textContent=Math.round(Math.abs(car.speed)*3.6)+' km/h';}else $('speed').textContent='';
  if(walking){target.set(player.x,1.12,player.z);avatar.position.set(player.x,.1,player.z);avatar.rotation.y=player.yaw;const stride=keys.size?Math.sin(walkDistance*6)*.4:0;legs[0].rotation.x=stride;legs[1].rotation.x=-stride;arms[0].rotation.x=-stride;arms[1].rotation.x=stride;}
  target.x=THREE.MathUtils.clamp(target.x,b.minX,b.maxX);target.z=THREE.MathUtils.clamp(target.z,b.minZ,b.maxZ);camera.position.set(target.x+Math.sin(angle)*Math.cos(elevation)*radius,target.y+Math.sin(elevation)*radius,target.z+Math.cos(angle)*Math.cos(elevation)*radius);if(walking||driving){const desired=camera.position.clone();for(let t=.2;t<=1;t+=.1){const p=target.clone().lerp(desired,t);if(walk.blocked(p.x,p.z)){camera.position.copy(target).lerp(desired,Math.max(.12,t-.14));break;}}}camera.lookAt(target);renderer.render(scene,camera);dirty=false;frames++;}
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' extruded buildings · '+report.groundRoadWays.toLocaleString()+' ground-level road/path ways · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad}};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points}};
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
