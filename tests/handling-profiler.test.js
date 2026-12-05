@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createDriver} from '../map-preview/terrain.js';import {createProfiler} from '../map-preview/profiler.js';
+const space={move:(p,dx,dz)=>({...p,x:p.x+dx,z:p.z+dz})};
+test('bounded fixed substeps preserve handling across render intervals',()=>{const a=createDriver(space,{x:0,z:0,yaw:0}),b=createDriver(space,{x:0,z:0,yaw:0});for(let i=0;i<120;i++)a.step(1/60,1,.2);for(let i=0;i<240;i++)b.step(1/120,1,.2);for(const k of ['x','z','speed','yaw','steering'])assert.ok(Math.abs(a.get()[k]-b.get()[k])<1e-6,k);});
+test('profiler measures spikes and ignores paused intervals',()=>{const p=createProfiler(10);p.record(0,2);p.record(16,3);p.record(48,5);p.record(2000,0,false);p.record(3000,1);p.record(3016,2);const s=p.summary();assert.equal(s.samples,3);assert.equal(s.spikesOver25Ms,1);assert.equal(s.maxWindowMs,32);p.reset();assert.equal(p.summary().samples,0);});
