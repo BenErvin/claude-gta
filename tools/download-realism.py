@@ -21,7 +21,7 @@ records=[]
 def save(asset,kind,record,name):
     url=record["url"]
     host=urllib.parse.urlparse(url)
-    if host.scheme!="https" or not (host.hostname=="polyhaven.com" or host.hostname.endswith(".polyhaven.com")): raise ValueError("Unexpected asset host")
+    if host.scheme!="https" or not (host.hostname in ("polyhaven.com","polyhaven.org") or (host.hostname or "").endswith((".polyhaven.com",".polyhaven.org"))): raise ValueError("Unexpected asset host")
     data=fetch(url,12*1024*1024)
     if record.get("size") and int(record["size"])!=len(data): raise ValueError("Size mismatch "+name)
     md5=record.get("md5")
