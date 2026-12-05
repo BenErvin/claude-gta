@@ -1,0 +1,48 @@
+name: Map 0.3 — South Beach import and audit
+on:
+  push:
+    branches: [dev-map-0.3]
+    paths:
+      - 'tools/osm-*.js'
+      - 'tools/import-osm.js'
+      - 'tests/osm-*.js'
+      - 'map-preview/**'
+      - '.github/workflows/map-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: osm-pilot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  import-map:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify normalization contracts on synthetic fixtures
+        run: node --test tests/osm-normalize.test.js
+      - name: Download bounded South Beach data and audit
+        run: node tools/import-osm.js
+      - name: Upload geographic dataset and viewer
+        uses: actions/upload-artifact@v4
+        with:
+          name: south-beach-map-preview
+          path: map-preview/
+          if-no-files-found: error
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Inspect the actual imported dataset in muted Chromium
+        run: |
+          python3 -m http.server 4183 --bind 127.0.0.1 --directory map-preview > /tmp/map-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4183/ >/dev/null && break; sleep 1; done
+          node tests/osm-browser.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: south-beach-audit-screenshots
+          path: map-reports/
+          if-no-files-found: ignore
