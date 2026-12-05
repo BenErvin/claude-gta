@@ -2,7 +2,7 @@
 Photographic CC0 textures and HDRI: Poly Haven (https://polyhaven.com/).
 - Asphalt 01: https://polyhaven.com/a/asphalt_01
 - White Plaster 02: https://polyhaven.com/a/white_plaster_02
-- Concrete Pavers: https://polyhaven.com/a/concrete_pavers
+- Square Concrete Pavers: https://polyhaven.com/a/square_concrete_pavers
 - Leafy Grass: https://polyhaven.com/a/leafy_grass
 - Coast Sand 01: https://polyhaven.com/a/coast_sand_01
 - Cotton Jersey: https://polyhaven.com/a/cotton_jersey
