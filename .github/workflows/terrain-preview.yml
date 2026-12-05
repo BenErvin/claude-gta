@@ -35,7 +35,12 @@ jobs:
           cp node_modules/three/LICENSE map-preview/vendor/THREE-LICENSE.txt
           cp node_modules/@dimforge/rapier3d-compat/rapier.mjs map-preview/vendor/
           find node_modules/@dimforge/rapier3d-compat -maxdepth 1 -type f -iname 'license*' -exec cp {} map-preview/vendor/RAPIER-LICENSE.txt \;
+          if ! test -s map-preview/vendor/RAPIER-LICENSE.txt; then
+            node -e "const p=require('./node_modules/@dimforge/rapier3d-compat/package.json'); if(p.version!=='0.19.1'||p.license!=='Apache-2.0')process.exit(1); console.log(p.name,p.version,p.license)"
+            curl --fail --silent --show-error --location --retry 2 --max-time 30 https://raw.githubusercontent.com/dimforge/rapier.js/master/LICENSE -o map-preview/vendor/RAPIER-LICENSE.txt
+          fi
           test -s map-preview/vendor/RAPIER-LICENSE.txt
+          grep -q 'Apache License' map-preview/vendor/RAPIER-LICENSE.txt
           node -e "const m=require('./map-preview/data/map.json');if(m.features.length!==3056||m.source.timestamp!=='2026-12-05T09:20:21Z')process.exit(1)"
       - run: npm test
       - run: npx playwright install --with-deps chromium
