@@ -42,14 +42,14 @@ export function createCharacter(style=0){
  }
  return {root,animate(phase,amount){const g=gait(phase,amount);body.position.y=g.bob;for(let i=0;i<2;i++){hips[i].rotation.x=g.hip[i];knees[i].rotation.x=g.knee[i];shoulders[i].rotation.x=g.arm[i];elbows[i].rotation.x=-g.elbow[i];}},parts:root.getObjectsByProperty('isMesh',true).length};
 }
-function shell(profile){
+export function shell(profile){
  const v=[],indices=[],rings=profile.rings;
  // Rounded 24-point cross sections along interpolated original body profiles.
- const S=24;
+ const S=12;
  const sections=[];
  for(let k=0;k<rings.length-1;k++){
   const a=rings[k],b=rings[k+1];
-  for(let j=0;j<6;j++){const t=j/6;sections.push(a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t)));}
+  for(let j=0;j<2;j++){const t=j/2;sections.push(a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t)));}
  }
  sections.push(rings.at(-1));
  for(const [z,top,low,w] of sections){
@@ -64,7 +64,7 @@ function shell(profile){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
 
-function cabin(profile){
+export function cabin(profile){
  const p=profile.cabin,v=[],i=[];
  for(const [z,y,w] of p)v.push(-w,y,z,w,y,z);
  for(let j=0;j<p.length-1;j++){const a=j*2;i.push(a,a+1,a+2,a+1,a+3,a+2);}
@@ -74,7 +74,7 @@ function cabin(profile){
 }
 export function createVehicle(style=0,color=0x337d87){
  const profile=VEHICLE_PROFILES[style%VEHICLE_PROFILES.length],root=new THREE.Group();
- const body=new THREE.MeshPhysicalMaterial({color,roughness:.24,metalness:.62,clearcoat:1,clearcoatRoughness:.12,side:THREE.DoubleSide}),glass=new THREE.MeshPhysicalMaterial({color:0x263e50,roughness:.13,metalness:.15,clearcoat:1,clearcoatRoughness:.07,side:THREE.DoubleSide}),rubber=standard(0x242728),trim=new THREE.MeshStandardMaterial({color:0xbfc6c6,metalness:.66,roughness:.35}),front=standard(0xf5e4c2),rear=standard(0xba3433),black=standard(0x263137);
+ const body=new THREE.MeshPhongMaterial({color,shininess:56,specular:0xb6b3a2,side:THREE.DoubleSide}),glass=new THREE.MeshPhongMaterial({color:0x30485d,shininess:80,specular:0x9eaebd,side:THREE.DoubleSide}),rubber=standard(0x242728),trim=new THREE.MeshStandardMaterial({color:0xbfc6c6,metalness:.66,roughness:.35}),front=standard(0xf5e4c2),rear=standard(0xba3433),black=standard(0x263137);
  mesh(shell(profile),body,root);mesh(cabin(profile),glass,root);
  const [a,b]=profile.cabin.slice(1,3);
  mesh(new THREE.BoxGeometry(Math.min(a[2],b[2])*1.9,.055,Math.abs(b[0]-a[0])),body,root,0,(a[1]+b[1])/2+.014,(a[0]+b[0])/2);
@@ -100,8 +100,8 @@ export function createVehicle(style=0,color=0x337d87){
  const wheels=[];
  for(const x of [-.83,.83])for(const z of [-1.23,1.23]){
   const steering=pivot(root,x,.34,z),wheel=pivot(steering,0,0,0);wheels.push({steering,wheel,front:z<0});
-  const tire=new THREE.CylinderGeometry(.33,.33,.21,48);tire.rotateZ(Math.PI/2);mesh(tire,rubber,wheel);
-  const rim=new THREE.CylinderGeometry(.22,.22,.224,20);rim.rotateZ(Math.PI/2);mesh(rim,trim,wheel);
+  const tire=new THREE.CylinderGeometry(.33,.33,.21,16);tire.rotateZ(Math.PI/2);mesh(tire,rubber,wheel);
+  const rim=new THREE.CylinderGeometry(.22,.22,.224,12);rim.rotateZ(Math.PI/2);mesh(rim,trim,wheel);
   const hub=new THREE.CylinderGeometry(.085,.085,.232,12);hub.rotateZ(Math.PI/2);mesh(hub,black,wheel);
   for(let i=0;i<5;i++){const spoke=mesh(new THREE.BoxGeometry(.24,.042,.145),black,wheel);spoke.rotation.x=i*Math.PI/5;}
  }
