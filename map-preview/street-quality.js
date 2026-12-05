@@ -51,5 +51,14 @@ export function addStreetQuality(scene,map,segments,spawn,land,materials,existin
  prop(4,new THREE.BoxGeometry(1.2,.12,.42),dark,.48,1,1);
  prop(4,new THREE.BoxGeometry(.85,.44,.12),silver,.22,1,1);
  const wear=plan.paving.filter((p,i)=>Math.abs(Math.floor(p.x/80)*13+Math.floor(p.z/80)*7+i)%11===0).map((p,i)=>({...p,y:.145,w:.12+(i%4)*.08,l:.22+(i%5)*.15,yaw:p.yaw+i*.7}));batch(wear,new THREE.BoxGeometry(1,.002,1),new THREE.MeshLambertMaterial({color:0x77766c,transparent:true,opacity:.35,depthWrite:false}),1);
- return {report:{...plan.report,wear:wear.length,furniture:furniture.length},valid:plan.valid};
+ // Original fictional street art on freestanding neighborhood art panels.
+ const themes=[{words:['TIDE','SUN CLUB','COAST'],colors:['#ffb15e','#2d8394','#f6e3a1']},{words:['NIGHT SHIFT','METRO','ECHO'],colors:['#a88ce0','#e86e8b','#243447']},{words:['PALM','LOW TIDE','BAY'],colors:['#78bfa2','#f4ce73','#e88969']}];
+ const art=plan.planting.filter((p,i)=>i%19===0&&!furniture.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<1.2)).slice(0,24);
+ const artMaterials=themes.flatMap((theme,j)=>theme.words.map((word,k)=>{const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');x.fillStyle=theme.colors[2];x.fillRect(0,0,512,256);for(let i=0;i<18;i++){x.fillStyle=theme.colors[i%3];x.beginPath();x.arc((i*137+k*43)%512,(i*79+j*23)%256,18+i%5*9,0,Math.PI*2);x.fill();}x.save();x.translate(256,130);x.rotate(-.09);x.font='900 60px sans-serif';x.textAlign='center';x.lineWidth=9;x.strokeStyle='#253038';x.strokeText(word,0,0,470);x.fillStyle='#fff0c7';x.fillText(word,0,0,470);x.restore();const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshLambertMaterial({map:t,side:THREE.DoubleSide});}));
+ for(let i=0;i<artMaterials.length;i++){const group=art.filter(p=>Math.abs(Math.floor(p.x/90)*17+Math.floor(p.z/90)*31)%artMaterials.length===i);batch(group.map(p=>({...p,y:1.15,w:1,l:1})),new THREE.PlaneGeometry(1.8,1.1),artMaterials[i],1);}
+ batch(art.flatMap(p=>[-.75,.75].map(d=>({...p,x:p.x+Math.cos(p.yaw)*d,z:p.z-Math.sin(p.yaw)*d,y:.65,w:1,l:1}))),new THREE.CylinderGeometry(.035,.035,1.3,8),dark,1);
+ const kiosks=plan.planting.filter((p,i)=>i%23===5&&!art.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<2)&&!furniture.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<1.5));
+ batch(kiosks.map(p=>({...p,y:.55,w:1,l:1})),new THREE.BoxGeometry(.7,1.1,.55),blue,1);
+ batch(kiosks.map(p=>({...p,y:1.14,w:1,l:1})),new THREE.BoxGeometry(.84,.12,.65),yellow,1);
+ return {report:{...plan.report,streetArt:art.length,kiosks:kiosks.length,wear:wear.length,furniture:furniture.length},valid:plan.valid};
 }
