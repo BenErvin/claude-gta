@@ -15,6 +15,7 @@ import {createCourier} from './courier.js';
 import {createProfiler} from './profiler.js';
 import {createMapUI} from './map-ui.js';
 import {loadRealism} from './realism.js';
+import {addLandscape} from './landscape.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
 async function main(){
@@ -22,7 +23,7 @@ async function main(){
  const districtLabels={southBeach:'South Beach',downtown:'Downtown',brickell:'Brickell'};
  const districtPath=district==='southBeach'?'./data/map.json':'./data/districts/'+district+'.json';
  $('district-select').value=district;$('district-select').onchange=e=>{const next=e.target.value;if(Object.hasOwn(districtLabels,next))location.href='./scene.html?district='+next;};
- $('world-title').textContent='BISCAYNE DRIFT · '+districtLabels[district].toUpperCase()+' · REALISM 1.2 DEV';
+ $('world-title').textContent='BISCAYNE DRIFT · '+districtLabels[district].toUpperCase()+' · LANDSCAPE 1.3 DEV';
  if(district!=='southBeach'){$('source-link').href='./data/districts/provenance.json';$('source-link').textContent='District extract provenance';}
  const res=await fetch(districtPath);if(!res.ok)throw Error('Map data HTTP '+res.status);
  const map=await res.json(),b=map.extent;
@@ -65,8 +66,8 @@ async function main(){
  function strip(f){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(roadTriangles(f.points,f.width/2),3));g.computeVertexNormals();return g;
  }
- const walk=createWalkSpace(map);
- const spawn=walk.spawn(),driveSpace=createWalkSpace(map,2.2,DRIVE_CLASSES),driveSpawn=driveSpace.spawn(),driver=createDriver(driveSpace,driveSpawn);
+ const walk=createWalkSpace(map,.32,undefined,{landscape:true});
+ const spawn=createWalkSpace(map).spawn(),driveSpace=createWalkSpace(map,2.2,DRIVE_CLASSES),driveSpawn=driveSpace.spawn(),driver=createDriver(driveSpace,driveSpawn);
  let driving=false,car=null,physics=null;
  let player={...spawn},walking=false,walkDistance=0;
  const allowed=new THREE.Group(),walkVertices=[];
@@ -114,6 +115,7 @@ async function main(){
  const population=populate(scene,map,spawn);report.population=population.report();
  const traffic=addTraffic(scene,map,spawn);report.traffic=traffic.report();
  const streets=addStreetDetails(scene,map,spawn,detail.palms);report.streets=streets.report;report.surfaceTextures=surfaces.textureCount;report.textureBaseBytes=surfaces.textureBaseBytes;
+ const landscape=addLandscape(scene,map,spawn,detail.palms,streets.props);report.landscape=landscape.report;
  if(!physics.hasRoad(spawn.x,spawn.z)||!physics.hasRoad(driveSpawn.x,driveSpawn.z))throw Error('Survey spawn lacks road collider');
  const shopSites=findShopSites(streets.signs,walk.segments,(x,z)=>walk.valid(x,z)&&physics.hasRoad(x,z));
  const shops=createShops(shopSites),rooms=createShopRooms();report.shops=shopSites.length;
@@ -167,7 +169,7 @@ async function main(){
  const mapPoints=[...shopSites.map(s=>({id:s.id,x:s.x,z:s.z,label:shops.state().stores.find(q=>q.id===s.id).name})),...tour.points.map((p,i)=>({...p,id:'walk-'+i})),...courier.points.map((p,i)=>({...p,id:'courier-'+i}))];
  const mapUI=createMapUI(map,walk.segments,mapPoints,()=>driving?car:walking?player:target,()=>{keys.clear();roomKeys.clear();},()=>{keys.clear();roomKeys.clear();dirty=true;});
  function enterDrive(){car=driver.reset();previousWheelDistance=0;steeringVisual=0;walking=false;driving=true;avatar.visible=false;allowed.visible=false;carModel.visible=true;angle=car.yaw;elevation=.28;radius=7;target.set(car.x,1.1,car.z);keys.clear();dirty=true;}
- function exitDrive(){if(!driving)return false;const c=driver.get();const offsets=[2.8,-2.8];for(const o of offsets){const x=c.x+Math.cos(c.yaw)*o,z=c.z-Math.sin(c.yaw)*o;if(walk.valid(x,z)&&physics.hasRoad(x,z)){player={x,z,yaw:c.yaw};driving=false;walking=true;avatar.visible=true;allowed.visible=showCorridor;carModel.visible=false;angle=c.yaw;radius=5.8;dirty=true;return true;}}return false;}
+ function exitDrive(){if(!driving)return false;const c=driver.get();const offsets=[2.8,-2.8];for(const o of offsets){const x=c.x+Math.cos(c.yaw)*o,z=c.z-Math.sin(c.yaw)*o;if(walk.valid(x,z)&&(physics.hasRoad(x,z)||walk.onLandscape(x,z))){player={x,z,yaw:c.yaw};driving=false;walking=true;avatar.visible=true;allowed.visible=showCorridor;carModel.visible=false;angle=c.yaw;radius=5.8;dirty=true;return true;}}return false;}
  $('vehicle-model').onchange=e=>{const visible=carModel.visible;carModel.visible=false;vehicleChoice=Number(e.target.value);carModel=vehicleModels[vehicleChoice].root;carModel.visible=visible;dirty=true;};
  $('drive').onclick=enterDrive;$('exit').onclick=()=>{if(!exitDrive())$('error').textContent='No supported exit beside the vehicle; use Walk survey to reset.';};
  $('grid').onclick=e=>{tileGrid.visible=!tileGrid.visible;e.target.textContent='Tile grid: '+(tileGrid.visible?'on':'off');dirty=true;};
@@ -183,7 +185,7 @@ async function main(){
  let last=performance.now(),frames=0,ambientElapsed=0,hudElapsed=0,waterTime=0,lastDiagnostic=0;
  function renderFrame(renderScene,renderCamera,now,start,active){renderer.render(renderScene,renderCamera);profiler.record(now,performance.now()-start,active);frames++;}
  function indoorStep(dx,dz,turn=0){if(!activeRoom||!shopPanel.open)return null;activeRoom.walker.rotate(turn);const p=activeRoom.walker.move(dx,dz);activeRoom.updateCamera();dirty=true;return p;}
- function walkStep(dx,dz){if(shopPanel.open||mapUI.isOpen())return 0;const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&physics.hasRoad(next.x,next.z))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(walking){const reward=courier.update(player);if(reward)shops.credit(reward);showCourier();}if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
+ function walkStep(dx,dz){if(shopPanel.open||mapUI.isOpen())return 0;const before=player;const next=walk.move(player,dx,dz);if(physics.permits(player,next)&&(physics.hasRoad(next.x,next.z)||walk.onLandscape(next.x,next.z)))player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(walking){const reward=courier.update(player);if(reward)shops.credit(reward);showCourier();}if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
  function driveStep(dt,throttle,steer,brake){if(mapUI.isOpen()||shopPanel.open)return driver.get();car=driver.step(dt,throttle,steer,brake,(a,b)=>physics.hasRoad(b.x,b.z)&&physics.permits(a,b,'car'));steeringVisual=car.steering;dirty=true;return car;}
  function draw(now){const start=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
  if(mapUI.isOpen()){profiler.record(now,0,false);requestAnimationFrame(draw);return;}
@@ -208,7 +210,7 @@ async function main(){
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' extruded buildings · '+report.groundRoadWays.toLocaleString()+' ground-level road/path ways · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured},shops:{state:shops.state,visit:visitShop,enter:enterShop,leave:leaveShop,room:()=>activeRoom?{...activeRoom.walker.state(),colliders:activeRoom.walker.colliders}:null,indoorStep},models:{report:report.models,selected:()=>vehicleModels[vehicleChoice].profile},courier:{state:courier.state,points:courier.points},performance:{summary:profiler.summary,reset:profiler.reset,quality:()=>lowQuality?'economy':'high'},world:{district,map:mapUI.stats,paused:mapUI.isOpen},realism:{report:realism.report,environment:()=>!!scene.environment,photographic:()=>!!materials.road.normalMap&&!!materials.road.roughnessMap,shadows:()=>shadows}};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length},drive:{enter:enterDrive,exit:exitDrive,step:driveStep,state:()=>({...driver.get(),driving,valid:driveSpace.valid(driver.get().x,driver.get().z),hasRoad:physics.hasRoad(driver.get().x,driver.get().z)}),segments:driveSpace.segments.length},physics:{report:physics.report,hasRoad:physics.hasRoad},visual:{report:detail.report,lighting:()=>dayModes[lightMode].name},tour:{state:()=>tour.state(),points:tour.points},population:{report:population.report,valid:population.valid,state:population.state,tick:population.tick},traffic:{report:traffic.report,valid:traffic.valid,state:traffic.state,tick:traffic.tick},streets:{report:streets.report,valid:streets.valid,textureCount:surfaces.textureCount,textureEnabled:()=>textured},shops:{state:shops.state,visit:visitShop,enter:enterShop,leave:leaveShop,room:()=>activeRoom?{...activeRoom.walker.state(),colliders:activeRoom.walker.colliders}:null,indoorStep},models:{report:report.models,selected:()=>vehicleModels[vehicleChoice].profile},courier:{state:courier.state,points:courier.points},performance:{summary:profiler.summary,reset:profiler.reset,quality:()=>lowQuality?'economy':'high'},world:{district,map:mapUI.stats,paused:mapUI.isOpen},realism:{report:realism.report,environment:()=>!!scene.environment,photographic:()=>!!materials.road.normalMap&&!!materials.road.roughnessMap,shadows:()=>shadows},landscape:{report:landscape.report,valid:landscape.valid,walkable:(x,z)=>walk.onLandscape(x,z)&&walk.valid(x,z),overlayVisible:()=>allowed.visible}};
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
