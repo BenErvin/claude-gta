@@ -216,4 +216,12 @@ try{
  await fs.writeFile('map-reports/realism-audit.json',JSON.stringify(realism,null,2));
  console.log('Realism audit',JSON.stringify(realism));
  assert.deepEqual(errors,[]);
+ const landscape=await page.evaluate(()=>{const l=window.__survey.landscape;return {report:l.report,valid:l.valid(),overlayVisible:l.overlayVisible()};});
+ assert.ok(landscape.report.total>100&&landscape.report.total<=2400);
+ assert.ok(landscape.valid&&!landscape.overlayVisible);
+ assert.ok(landscape.report.grass+landscape.report.dune>0);
+ await page.screenshot({path:'map-reports/landscape-gameplay.png'});
+ await fs.writeFile('map-reports/landscape-audit.json',JSON.stringify(landscape,null,2));
+ console.log('Landscape audit',JSON.stringify(landscape));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
