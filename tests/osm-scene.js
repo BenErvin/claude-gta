@@ -108,7 +108,7 @@ try{
   return {report:t.report(),valid:t.valid(),moved,parkedStable,yields};
  });
  assert.ok(traffic.report.moving>0&&traffic.report.parked>0);
- assert.ok(traffic.report.vehicles>=60&&traffic.report.vehicles<=96);
+ assert.ok(traffic.report.vehicles===276&&traffic.report.moving===240&&traffic.report.parked===36&&traffic.report.lanes>240);
  assert.ok(traffic.moved>=traffic.report.moving*.5);
  assert.ok(traffic.valid&&traffic.parkedStable&&traffic.yields);
  await page.screenshot({timeout:120000,path:'map-reports/ambient-traffic.png'});
