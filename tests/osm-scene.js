@@ -121,6 +121,8 @@ try{
  assert.ok(streets.valid&&streets.enabled&&streets.textureCount===6);
  await page.locator('#walk').click();
  await page.locator('#corridor').click();
+ assert.match(await page.locator('#corridor').textContent(),/on/);
+ await page.locator('#corridor').click();
  assert.match(await page.locator('#corridor').textContent(),/off/);
  await page.locator('#light').click();
  await page.waitForFunction(()=>window.__survey.visual.lighting()==='Daylight');
@@ -199,5 +201,19 @@ try{
  assert.ok(perf.metrics.geometries>0&&perf.metrics.textures>0);
  await fs.writeFile('map-reports/systems-audit.json',JSON.stringify({courier,perf},null,2));
  console.log('Systems audit',JSON.stringify({courier,perf}));
+ assert.deepEqual(errors,[]);
+ const realism=await page.evaluate(()=>{const r=window.__survey.realism;return {report:r.report,environment:r.environment(),photographic:r.photographic()};});
+ assert.equal(realism.report.scannedMaterials,6);assert.equal(realism.report.textureFiles,18);assert.ok(realism.environment&&realism.photographic);
+ await page.locator('#walk').click();await page.locator('#shadows').click();
+ assert.equal(await page.evaluate(()=>window.__survey.realism.shadows()),true);
+ const baseline=await page.evaluate(()=>window.__survey.metrics().frames);
+ await page.waitForFunction(n=>window.__survey.metrics().frames>n,baseline,{timeout:90000});
+ await page.screenshot({path:'map-reports/realism-daylight.png'});
+ await page.locator('#shadows').click();
+ assert.equal(await page.evaluate(()=>window.__survey.realism.shadows()),false);
+ await page.locator('#textures').click();assert.equal(await page.evaluate(()=>window.__survey.realism.photographic()),false);
+ await page.locator('#textures').click();assert.equal(await page.evaluate(()=>window.__survey.realism.photographic()),true);
+ await fs.writeFile('map-reports/realism-audit.json',JSON.stringify(realism,null,2));
+ console.log('Realism audit',JSON.stringify(realism));
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}
