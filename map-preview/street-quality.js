@@ -13,7 +13,7 @@ export function addStreetQuality(scene,map,segments,spawn,land,materials,existin
  batch(plan.paving,new THREE.BoxGeometry(1,.02,1),paver,1);
  batch(plan.curbs,new THREE.BoxGeometry(1,.11,1),curb,1);
  batch(plan.paint,new THREE.BoxGeometry(1,.003,1),paint,1);
- const foliage=new THREE.MeshStandardMaterial({color:0x557a3b,roughness:.9,side:THREE.DoubleSide,vertexColors:true});
+ const foliage=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,side:THREE.DoubleSide,vertexColors:true});
  const vertices=[],colors=[];
  for(let i=0;i<22;i++){
   const a=i*2.39996,h=.25+(i%5)*.07,r=.06+(i%7)*.04,x=Math.cos(a)*r,z=Math.sin(a)*r,dx=Math.cos(a),dz=Math.sin(a),w=.04;
