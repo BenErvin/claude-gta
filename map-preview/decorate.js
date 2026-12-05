@@ -33,5 +33,5 @@ export function decorate(scene,map,walk){
  }
  for(const m of [trunks,fronds]){m.instanceMatrix.needsUpdate=true;if(positions.length){m.computeBoundingSphere();scene.add(m);}}
  report.palms=positions.length;
- return {report,setNight(n){warmMaterial.emissiveIntensity=n?.85:0;}};
+ return {report,palms:positions.map(p=>({...p})),setNight(n){warmMaterial.emissiveIntensity=n?.85:0;}};
 }
