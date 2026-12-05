@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createWalkSpace} from './walk.js';
 const $=id=>document.getElementById(id);
 const canvas=$('view'),status=$('status');
 async function main(){
@@ -39,6 +40,31 @@ async function main(){
    }
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));g.computeVertexNormals();return g;
  }
+ const walk=createWalkSpace(map);
+ const spawn=walk.spawn();
+ let player={...spawn},walking=false,walkDistance=0;
+ const allowed=new THREE.Group(),walkVertices=[];
+ // Capsule-shaped support overlay, corresponding to the actual movement boundary.
+ for(const s of walk.segments){
+   const w=s.w-.32,dx=(s.b[0]-s.a[0])/s.len,dz=(s.b[1]-s.a[1])/s.len,nx=-dz*w,nz=dx*w,y=.09;
+   const [ax,az]=s.a,[bx,bz]=s.b;
+   walkVertices.push(ax+nx,y,az+nz,ax-nx,y,az-nz,bx+nx,y,bz+nz,bx+nx,y,bz+nz,ax-nx,y,az-nz,bx-nx,y,bz-nz);
+   for(const [x,z] of [s.a,s.b])for(let i=0;i<12;i++){
+     const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
+     walkVertices.push(x,y,z,x+Math.cos(a)*w,y,z+Math.sin(a)*w,x+Math.cos(b)*w,y,z+Math.sin(b)*w);
+   }
+ }
+ const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(walkVertices,3));
+ const wm=new THREE.MeshBasicMaterial({color:0x8db9b0,side:THREE.DoubleSide,transparent:true,opacity:.62,depthWrite:false});
+ allowed.add(new THREE.Mesh(wg,wm));allowed.visible=false;scene.add(allowed);
+ const avatar=new THREE.Group();
+ const shirt=new THREE.MeshStandardMaterial({color:0x286a72,roughness:.9}),pants=new THREE.MeshStandardMaterial({color:0x38454e}),skin=new THREE.MeshStandardMaterial({color:0xb78262});
+ function part(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);avatar.add(o);return o;}
+ part(new THREE.CapsuleGeometry(.23,.42,4,10),shirt,0,1.15,0);
+ part(new THREE.SphereGeometry(.15,12,8),skin,0,1.70,0);
+ const legs=[part(new THREE.CapsuleGeometry(.085,.45,3,8),pants,-.115,.43,0),part(new THREE.CapsuleGeometry(.085,.45,3,8),pants,.115,.43,0)];
+ const arms=[part(new THREE.CapsuleGeometry(.07,.38,3,8),shirt,-.29,1.04,0),part(new THREE.CapsuleGeometry(.07,.38,3,8),shirt,.29,1.04,0)];
+ avatar.visible=false;scene.add(avatar);
  const bridge=[],tunnel=[],coast=[];
  function line(f,out,y){for(let i=1;i<f.points.length;i++)out.push(f.points[i-1][0],y,f.points[i-1][1],f.points[i][0],y,f.points[i][1]);}
  for(const f of map.features){
@@ -64,26 +90,31 @@ async function main(){
  const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gridPoints,3));tileGrid.add(new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:0xe5e7e8,transparent:true,opacity:.35})));tileGrid.visible=false;scene.add(tileGrid);
  let angle=.35,elevation=.9,radius=1800,drag=null,showEstimate=true,dirty=true;
  const keys=new Set();
- function fit(){target.set((b.minX+b.maxX)/2,0,(b.minZ+b.maxZ)/2);angle=.35;elevation=.9;radius=1800;dirty=true;}
+ function fit(){walking=false;avatar.visible=allowed.visible=false;$('walk').textContent='Walk survey';target.set((b.minX+b.maxX)/2,0,(b.minZ+b.maxZ)/2);angle=.35;elevation=.9;radius=1800;dirty=true;}
  fit();$('fit').onclick=fit;
- $('street').onclick=()=>{const road=map.features.find(f=>f.type==='road'&&f.class==='residential'&&!f.bridge&&!f.tunnel&&f.points.some(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20));if(road){const p=road.points.find(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20);target.set(p[0],1.5,p[1]);radius=20;elevation=.15;dirty=true;}};
+ $('street').onclick=()=>{walking=false;avatar.visible=allowed.visible=false;$('walk').textContent='Walk survey';const road=map.features.find(f=>f.type==='road'&&f.class==='residential'&&!f.bridge&&!f.tunnel&&f.points.some(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20));if(road){const p=road.points.find(([x,z])=>x>b.minX+20&&x<b.maxX-20&&z>b.minZ+20&&z<b.maxZ-20);target.set(p[0],1.5,p[1]);radius=20;elevation=.15;dirty=true;}};
+ function enterWalk(){player={...spawn};walking=true;avatar.visible=allowed.visible=true;angle=spawn.yaw;elevation=.32;radius=5.8;target.set(player.x,1.12,player.z);$('walk').textContent='Reset walker';dirty=true;}
+ $('walk').onclick=enterWalk;
  $('grid').onclick=e=>{tileGrid.visible=!tileGrid.visible;e.target.textContent='Tile grid: '+(tileGrid.visible?'on':'off');dirty=true;};
  $('shade').onclick=e=>{showEstimate=!showEstimate;materials.estimate.color.set(showEstimate?0xc4a27e:0xe4ddd0);e.target.textContent='Height estimates: '+(showEstimate?'on':'off');dirty=true;};
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
  canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};canvas.setPointerCapture(e.pointerId);});
- canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(drag.pan){const v=radius*.0016;target.x-=dx*v*Math.cos(angle)+dy*v*Math.sin(angle);target.z+=dx*v*Math.sin(angle)-dy*v*Math.cos(angle);}else{angle-=dx*.006;elevation=Math.max(.06,Math.min(1.54,elevation+dy*.005));}drag.x=e.clientX;drag.y=e.clientY;dirty=true;});
+ canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(drag.pan&&!walking){const v=radius*.0016;target.x-=dx*v*Math.cos(angle)+dy*v*Math.sin(angle);target.z+=dx*v*Math.sin(angle)-dy*v*Math.cos(angle);}else{angle-=dx*.006;elevation=Math.max(.06,Math.min(1.54,elevation+dy*.005));}drag.x=e.clientX;drag.y=e.clientY;dirty=true;});
  canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
  canvas.addEventListener('wheel',e=>{e.preventDefault();radius=Math.max(6,Math.min(4500,radius*Math.exp(e.deltaY*.001)));dirty=true;},{passive:false});
- window.addEventListener('keydown',e=>{if(['w','a','s','d'].includes(e.key.toLowerCase()))keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>keys.clear());
+ window.addEventListener('keydown',e=>{if(['w','a','s','d','shift'].includes(e.key.toLowerCase()))keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>keys.clear());
  function size(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();dirty=true;}
  new ResizeObserver(size).observe(canvas);size();
  let last=performance.now(),frames=0;
- function draw(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(keys.size){const v=Math.max(8,radius*.4)*dt,dx=(keys.has('d')?1:0)-(keys.has('a')?1:0),dz=(keys.has('s')?1:0)-(keys.has('w')?1:0);target.x+=(dx*Math.cos(angle)+dz*Math.sin(angle))*v;target.z+=(-dx*Math.sin(angle)+dz*Math.cos(angle))*v;dirty=true;}
- if(dirty){target.x=THREE.MathUtils.clamp(target.x,b.minX,b.maxX);target.z=THREE.MathUtils.clamp(target.z,b.minZ,b.maxZ);camera.position.set(target.x+Math.sin(angle)*Math.cos(elevation)*radius,target.y+Math.sin(elevation)*radius,target.z+Math.cos(angle)*Math.cos(elevation)*radius);camera.lookAt(target);renderer.render(scene,camera);dirty=false;frames++;}
+ function walkStep(dx,dz){const before=player;player=walk.move(player,dx,dz);const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
+ function draw(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(keys.size){const v=walking?(keys.has('shift')?5.4:3.5)*dt:Math.max(8,radius*.4)*dt,dx=(keys.has('d')?1:0)-(keys.has('a')?1:0),dz=(keys.has('s')?1:0)-(keys.has('w')?1:0),n=Math.hypot(dx,dz)||1,mx=(dx*Math.cos(angle)+dz*Math.sin(angle))*v/n,mz=(-dx*Math.sin(angle)+dz*Math.cos(angle))*v/n;if(walking){walkStep(mx,mz);}else{target.x+=mx;target.z+=mz;}dirty=true;}
+ if(dirty){
+ if(walking){target.set(player.x,1.12,player.z);avatar.position.set(player.x,.1,player.z);avatar.rotation.y=player.yaw;const stride=keys.size?Math.sin(walkDistance*6)*.4:0;legs[0].rotation.x=stride;legs[1].rotation.x=-stride;arms[0].rotation.x=-stride;arms[1].rotation.x=stride;}
+ target.x=THREE.MathUtils.clamp(target.x,b.minX,b.maxX);target.z=THREE.MathUtils.clamp(target.z,b.minZ,b.maxZ);camera.position.set(target.x+Math.sin(angle)*Math.cos(elevation)*radius,target.y+Math.sin(elevation)*radius,target.z+Math.cos(angle)*Math.cos(elevation)*radius);if(walking){const desired=camera.position.clone();for(let t=.2;t<=1;t+=.1){const p=target.clone().lerp(desired,t);if(walk.blocked(p.x,p.z)){camera.position.copy(target).lerp(desired,Math.max(.12,t-.14));break;}}}camera.lookAt(target);renderer.render(scene,camera);dirty=false;frames++;}
  requestAnimationFrame(draw);}
  status.textContent=report.buildings.toLocaleString()+' extruded buildings · '+report.groundRoadWays.toLocaleString()+' ground-level road/path ways · '+report.failed.length+' geometry errors';
  if(report.failed.length)$('error').textContent='Some geometry could not be generated; see audit.';
- window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts};
+ window.__survey={report,metrics:()=>({frames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries}),source:map.source,counts:map.report.counts,walk:{enter:enterWalk,step:walkStep,state:()=>({...player,walking,distance:walkDistance,valid:walk.valid(player.x,player.z)}),spawn:()=>({...spawn}),segments:walk.segments.length}};
  requestAnimationFrame(draw);
 }
 main().catch(e=>{$('error').textContent=e.message;status.textContent='3D survey failed';console.error(e);});
