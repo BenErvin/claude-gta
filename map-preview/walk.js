@@ -46,7 +46,7 @@ export function createWalkSpace(map,radius=.32,classes=WALK_CLASSES){
  }
  const valid=(x,z)=>supported(x,z)&&!blocked(x,z);
  function spawn(){
-  for(const s of segments.filter(s=>s.class==='residential'&&s.len>24)){
+  for(const s of [...segments.filter(s=>s.class==='residential'&&s.len>24),...segments.filter(s=>s.class!=='residential'&&s.len>24)]){
    const dx=(s.b[0]-s.a[0])/s.len,dz=(s.b[1]-s.a[1])/s.len,x=(s.a[0]+s.b[0])/2,z=(s.a[1]+s.b[1])/2;
    if(Array.from({length:21},(_,i)=>i-10).every(t=>valid(x+dx*t,z+dz*t)))return {x,z,yaw:Math.atan2(-dx,-dz)};
   }
