@@ -8,10 +8,21 @@ for(const [name,b] of Object.entries(DISTRICTS)){
  const bbox=[b.south,b.west,b.north,b.east].join(',');
  const query='[out:json][timeout:120];(way["highway"]('+bbox+');way["building"]('+bbox+');way["natural"~"^(coastline|water|beach)$"]('+bbox+');way["waterway"="riverbank"]('+bbox+');way["leisure"="park"]('+bbox+'););out body geom;';
  let raw;
- for(let attempt=0;attempt<2;attempt++){
-  const res=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'BiscayneDrift-map-import/0.3e (https://github.com/BenErvin/claude-gta)'},body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(150000)});
+ for(let attempt=0;attempt<3;attempt++){
+  let res;
+  try{
+   res=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'BiscayneDrift-map-import/0.3e (https://github.com/BenErvin/claude-gta)'},body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(150000)});
+  }catch(e){
+   if(attempt===2)throw new Error(name+' Overpass connection failed after three attempts',{cause:e});
+   const delay=30000*(attempt+1);
+   console.log(name+' connection failure; retry in '+delay/1000+' seconds');
+   await wait(delay);continue;
+  }
   if(res.ok){raw=await res.json();break;}
-  if(attempt===0&&[502,503,504].includes(res.status)){console.log(name+' transient HTTP '+res.status);await wait(20000);continue;}
+  if(attempt<2&&[502,503,504].includes(res.status)){
+   console.log(name+' transient HTTP '+res.status);
+   await wait(30000*(attempt+1));continue;
+  }
   throw Error(name+' Overpass HTTP '+res.status);
  }
  if(!raw||raw.remark||!Array.isArray(raw.elements))throw Error('Incomplete '+name);
