@@ -115,4 +115,21 @@ try{
  await fs.writeFile('map-reports/traffic-audit.json',JSON.stringify(traffic,null,2));
  console.log('Traffic audit',JSON.stringify(traffic));
  assert.deepEqual(errors,[]);
+ const streets=await page.evaluate(()=>{const s=window.__survey.streets;return {report:s.report,valid:s.valid(),textureCount:s.textureCount,enabled:s.textureEnabled()};});
+ assert.ok(streets.report.storefrontSigns>0&&streets.report.brands>0);
+ assert.ok(streets.report.benches+streets.report.lamps+streets.report.bins>0);
+ assert.ok(streets.valid&&streets.enabled&&streets.textureCount===6);
+ await page.locator('#walk').click();
+ await page.locator('#corridor').click();
+ assert.match(await page.locator('#corridor').textContent(),/off/);
+ await page.locator('#light').click();
+ await page.waitForFunction(()=>window.__survey.visual.lighting()==='Daylight');
+ await page.locator('#textures').click();
+ assert.equal(await page.evaluate(()=>window.__survey.streets.textureEnabled()),false);
+ await page.locator('#textures').click();
+ assert.equal(await page.evaluate(()=>window.__survey.streets.textureEnabled()),true);
+ await page.screenshot({path:'map-reports/street-details.png'});
+ await fs.writeFile('map-reports/street-audit.json',JSON.stringify(streets,null,2));
+ console.log('Street audit',JSON.stringify(streets));
+ assert.deepEqual(errors,[]);
 }finally{await browser.close();}
