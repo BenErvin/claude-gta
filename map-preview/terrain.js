@@ -18,7 +18,7 @@ export function roadTriangles(points,halfWidth,y=.05,segments=16){
 }
 export const DRIVE_CLASSES=new Set(['residential','unclassified','living_street','service','tertiary','secondary','primary']);
 export function createDriver(space,spawn){
- let car={...spawn,speed:0,distance:0,steering:0};
+ let car={...spawn,speed:0,distance:0,steering:0,damage:0,impacts:0};
  const get=()=>({...car});
  function step(dt,throttle=0,steer=0,brake=false,accept=()=>true){
   if(![dt,throttle,steer].every(Number.isFinite)||dt<0||dt>.1)throw Error('Invalid vehicle step');
@@ -39,12 +39,12 @@ export function createDriver(space,spawn){
    const next=space.move(car,dx,dz),moved=Math.hypot(next.x-car.x,next.z-car.z),requested=Math.hypot(dx,dz);
    // Do not translate by sideways sliding along an artificial corridor edge.
    if(!accept(car,{...next,yaw})||(requested>.001&&Math.hypot(next.x-car.x-dx,next.z-car.z-dz)>requested*.35)){
-    car.speed=0;break;
+    if(Math.abs(car.speed)>1.5){car.damage=Math.min(1,car.damage+Math.abs(car.speed)*.012);car.impacts++;}car.speed=0;break;
    }
    car.x=next.x;car.z=next.z;car.yaw=yaw;car.distance+=moved;
-   if(requested>.001&&moved<requested*.5){car.speed=0;break;}
+   if(requested>.001&&moved<requested*.5){if(Math.abs(car.speed)>1.5){car.damage=Math.min(1,car.damage+Math.abs(car.speed)*.012);car.impacts++;}car.speed=0;break;}
   }
   return get();
  }
- return {get,step,reset:(p=spawn)=>{if(![p.x,p.z,p.yaw].every(Number.isFinite)||space.valid&&!space.valid(p.x,p.z))throw Error('Invalid vehicle spawn');car={...p,speed:0,distance:0,steering:0};return get();}};
+ return {get,step,reset:(p=spawn)=>{if(![p.x,p.z,p.yaw].every(Number.isFinite)||space.valid&&!space.valid(p.x,p.z))throw Error('Invalid vehicle spawn');car={...p,speed:0,distance:0,steering:0,damage:0,impacts:0};return get();}};
 }
