@@ -12,19 +12,33 @@ export function createTraffic(map,spawn,{moving=240,parked=36}={}){
  }}
  for(const n of nodes.values()){if(n.out.length<3)continue;for(const r of n.incoming){const s={...point(r,Math.max(0,r.len-3)),dx:r.dx,dz:r.dz,axis:Math.abs(r.dx)>Math.abs(r.dz)?0:1,offset:Math.abs(Math.round(n.p[0]+n.p[1]))%12};r.signal=s;signals.push(s);}}
  const signalState=s=>{const t=(clock+s.offset+s.axis*16)%32;return t<13?'green':t<15?'amber':'red';};
+ for(const r of lanes)r.options=r.to.out.filter(q=>q.to!==r.from&&r.dx*q.dx+r.dz*q.dz>-.85);
  const slots=[];for(const r of lanes)for(let t=8;t<r.len-7;t+=14){const p=point(r,t);if(Math.hypot(p.x-spawn.x,p.z-spawn.z)>15)slots.push({r,t,p});}
- slots.sort((a,b)=>Math.hypot(a.p.x-spawn.x,a.p.z-spawn.z)-Math.hypot(b.p.x-spawn.x,b.p.z-spawn.z));
- for(const {r,t,p} of slots){if(cars.length>=moving+parked)break;if(cars.some(c=>Math.hypot(c.x-p.x,c.z-p.z)<5))continue;const i=cars.length;cars.push({id:i,route:r,t,...p,stationary:i>=moving,speed:0,style:i%6,yaw:Math.atan2(-r.dx,-r.dz),seed:(i+1)*7919});}
- function choose(c){const r=c.route,options=r.to.out.filter(q=>q.to!==r.from&&r.dx*q.dx+r.dz*q.dz>-.85);c.seed=(Math.imul(c.seed,1664525)+1013904223)>>>0;return options[c.seed%options.length]||null;}
+ slots.sort((a,b)=>Number(!a.r.options.length)-Number(!b.r.options.length)||Math.hypot(a.p.x-spawn.x,a.p.z-spawn.z)-Math.hypot(b.p.x-spawn.x,b.p.z-spawn.z));
+ // Distribute the fleet over the network rather than filling the spawn block first.
+ const nearSlots=slots.filter(s=>Math.hypot(s.p.x-spawn.x,s.p.z-spawn.z)<200),farSlots=slots.filter(s=>Math.hypot(s.p.x-spawn.x,s.p.z-spawn.z)>=200);
+ const stride=Math.max(1,Math.floor(farSlots.length/Math.max(1,moving)));const spread=farSlots.filter((s,i)=>i%stride===0);const spawnOrder=[...nearSlots.slice(0,Math.ceil(moving*.25)),...spread,...nearSlots,...farSlots];
+ for(const {r,t,p} of spawnOrder){if(cars.length>=moving)break;if(cars.some(c=>Math.hypot(c.x-p.x,c.z-p.z)<3.1))continue;const i=cars.length;cars.push({id:i,route:r,t,...p,stationary:false,speed:0,style:i%6,yaw:Math.atan2(-r.dx,-r.dz),seed:(i+1)*7919,stalled:0});}
+ // Prefer detached road ends or curb pockets for stationary scenery. Never park in a connected travel lane when another valid pocket exists.
+ const parking=slots.map(({r,t,p})=>{const offset=r.offset+2.3;const q={x:r.a[0]+r.dx*t-r.dz*offset,z:r.a[1]+r.dz*t+r.dx*offset};return {r,t,p:space.valid(q.x,q.z)?q:p,curb:space.valid(q.x,q.z)};}).sort((a,b)=>Number(b.curb)-Number(a.curb)||Number(!!a.r.options.length)-Number(!!b.r.options.length));
+ for(const {r,t,p} of parking){if(cars.length>=moving+parked)break;if(cars.some(c=>Math.hypot(c.x-p.x,c.z-p.z)<5.5))continue;const i=cars.length;cars.push({id:i,route:r,t,...p,stationary:true,speed:0,style:i%6,yaw:Math.atan2(-r.dx,-r.dz),seed:(i+1)*7919,stalled:0});}
+ function choose(c){const r=c.route,all=r.options,through=all.filter(q=>q.options.length);const options=through.length?through:all;c.seed=(Math.imul(c.seed,1664525)+1013904223)>>>0;return options[c.seed%options.length]||null;}
  function tick(dt,near=[]){if(!Number.isFinite(dt)||dt<0||dt>.1)throw Error('Invalid traffic step');clock+=dt;
+ const focus=near[0]||spawn;
+ const occupied=(x,z,c,clearance)=>cars.some(o=>o!==c&&Math.hypot(o.x-x,o.z-z)<clearance);
+ const personAhead=(p,c,r)=>{const dx=p.x-c.x,dz=p.z-c.z,forward=dx*r.dx+dz*r.dz;return Math.hypot(dx,dz)<1.4||(forward>=0&&forward<Math.max(4,c.speed*.8)&&Math.abs(dx*r.dz-dz*r.dx)<1.45);};
  for(const c of cars){if(c.stationary)continue;const r=c.route;let target=8+c.id%5*.5,remaining=r.len-c.t;if(!c.next)c.next=choose(c);
+ c.stalled=c.speed<.15?c.stalled+dt:0;
+ // Recycle only distant, persistently blocked vehicles into clear connected lanes.
+ if(c.stalled>12&&Math.hypot(c.x-focus.x,c.z-focus.z)>180){const start=(c.seed+c.id*17)>>>0;for(let j=0;j<Math.min(120,spawnOrder.length);j++){const slot=spawnOrder[(start+j*97)%spawnOrder.length];if(!slot.r.options.length||Math.hypot(slot.p.x-focus.x,slot.p.z-focus.z)<190||occupied(slot.p.x,slot.p.z,c,8))continue;Object.assign(c,{route:slot.r,t:slot.t,...slot.p,yaw:Math.atan2(-slot.r.dx,-slot.r.dz),next:null,speed:0,stalled:0});break;}}
+ if(c.route!==r)continue;
  if(!c.next||r.signal&&signalState(r.signal)!=='green')target=Math.min(target,Math.sqrt(5*Math.max(0,remaining-3)));
  if(c.next&&r.dx*c.next.dx+r.dz*c.next.dz<.8)target=Math.min(target,Math.sqrt(16+5*Math.max(0,remaining-3)));
  for(const o of cars){if(o===c)continue;const dx=o.x-c.x,dz=o.z-c.z,forward=dx*r.dx+dz*r.dz;if(forward>0&&forward<25&&Math.abs(dx*r.dz-dz*r.dx)<2)target=Math.min(target,Math.sqrt(5*Math.max(0,forward-6)));}
- if(near.some(p=>Math.hypot(p.x-c.x,p.z-c.z)<7)){c.speed=0;continue;}
+ if(near.some(p=>personAhead(p,c,r))){c.speed=0;continue;}
  c.speed=Math.min(target,c.speed+2*dt);let t=c.t+c.speed*dt,q=r;
  if(t>=r.len){if(!c.next){c.speed=0;continue;}q=c.next;t=Math.min(q.len,t-r.len);}
- const p=point(q,t);if(!space.valid(p.x,p.z)||near.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<7)||cars.some(o=>o!==c&&Math.hypot(o.x-p.x,o.z-p.z)<2.8)){c.speed=0;continue;}
+ const p=point(q,t);if(!space.valid(p.x,p.z)||near.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<1.4)||cars.some(o=>o!==c&&Math.hypot(o.x-p.x,o.z-p.z)<2.5)){c.speed=0;continue;}
  if(q!==r){c.route=q;c.next=null;}c.t=t;c.x=p.x;c.z=p.z;const yaw=Math.atan2(-q.dx,-q.dz),delta=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw));c.yaw+=Math.max(-dt*3,Math.min(dt*3,delta));
  }}
  return {cars,signals,signalState,tick,valid:()=>cars.every(c=>space.valid(c.x,c.z)&&[c.x,c.z,c.yaw].every(Number.isFinite)),report:()=>({lanes:lanes.length,signals:signals.length,vehicles:cars.length,moving:cars.filter(c=>!c.stationary).length,parked:cars.filter(c=>c.stationary).length,styles:new Set(cars.map(c=>c.style)).size,nearSpawn:cars.filter(c=>Math.hypot(c.x-spawn.x,c.z-spawn.z)<180).length})};
