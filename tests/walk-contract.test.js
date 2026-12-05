@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWalkSpace,inside,segmentDistance} from '../map-preview/walk.js';
+const road={type:'road',id:'r',class:'residential',width:6,points:[[0,0],[100,0]],layer:0};
+const building={type:'building',points:[[65,-2],[70,-2],[70,2],[65,2],[65,-2]],bounds:{minX:65,maxX:70,minZ:-2,maxZ:2}};
+const bridge={...road,id:'bridge',bridge:true,points:[[0,30],[100,30]]};
+const map={extent:{minX:-20,maxX:120,minZ:-50,maxZ:50},features:[road,building,bridge]};
+test('segment and polygon geometry',()=>{assert.equal(segmentDistance(5,3,[0,0],[10,0]),3);assert.equal(inside(68,0,building.points),true);assert.equal(inside(60,0,building.points),false);});
+test('walk space excludes unverified surfaces and building footprints',()=>{const w=createWalkSpace(map);assert.equal(w.valid(20,0),true);assert.equal(w.valid(20,10),false);assert.equal(w.valid(20,30),false);assert.equal(w.valid(68,0),false);assert.equal(w.valid(64.8,0),false);assert.equal(w.valid(NaN,0),false);});
+test('substeps prevent passing through a footprint or road edge',()=>{const w=createWalkSpace(map);const p=w.move({x:60,z:0},20,0);assert.ok(p.x<65&&p.x>60);assert.ok(w.valid(p.x,p.z));const q=w.move({x:20,z:0},0,10);assert.ok(q.z<=2.68&&q.z>0);assert.ok(w.valid(q.x,q.z));assert.ok(w.valid(w.spawn().x,w.spawn().z));});
