@@ -174,11 +174,11 @@ try{
  assert.deepEqual(errors,[]);
  const model=await page.evaluate(()=>({models:window.__survey.models.report,population:window.__survey.population.report()}));
  assert.equal(model.models.characterParts,1);assert.ok(model.models.characterTriangles>=500&&model.models.characterTriangles<=2500);assert.equal(model.models.characterBones,9);
- assert.equal(model.models.vehicles.length,3);
+ assert.equal(model.models.vehicles.length,5);
  assert.equal(model.population.skinnedModels,model.population.people);assert.equal(model.population.styles,16);assert.equal(model.population.bonesPerModel,9);
  await page.locator('#walk').click();
  await page.screenshot({timeout:120000,path:'map-reports/articulated-character.png'});
- for(const [i,name] of ['Aster','Mistral','Cove'].entries()){
+ for(const [i,name] of ['Aster','Mistral','Cove','Solana','Pelican'].entries()){
   await page.locator('#vehicle-model').selectOption(String(i));await page.locator('#drive').click();
   assert.equal(await page.evaluate(()=>window.__survey.models.selected()),name);
   const s=await page.evaluate(()=>{const d=window.__survey.drive;for(let k=0;k<30;k++)d.step(1/60,1,0,false);return d.state();});
