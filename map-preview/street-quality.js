@@ -33,5 +33,19 @@ export function addStreetQuality(scene,map,segments,spawn,land,materials,existin
  }
  const shrub=new THREE.BufferGeometry();shrub.setAttribute('position',new THREE.Float32BufferAttribute(leaves,3));shrub.setAttribute('color',new THREE.Float32BufferAttribute(leafColors,3));shrub.computeVertexNormals();
  batch(plan.planting.filter(p=>p.shrub).map(p=>({...p,y:.025,w:1.25,l:1.25})),shrub,foliage,1);
- return {report:plan.report,valid:plan.valid};
+ // Deterministic block-specific furniture, batched by material and shape.
+ const furniture=plan.planting.filter((p,i)=>i%2===0).map((p,i)=>({...p,kind:Math.abs(Math.floor(p.x/37)*17+Math.floor(p.z/41)*31+i)%5}));
+ const dark=new THREE.MeshLambertMaterial({color:0x39434a}),blue=new THREE.MeshLambertMaterial({color:0x315a80}),silver=new THREE.MeshLambertMaterial({color:0x9b9d94}),yellow=new THREE.MeshLambertMaterial({color:0xc9a85c});
+ const prop=(kind,g,mat,y,w,l)=>batch(furniture.filter(p=>p.kind===kind).map(p=>({...p,y,w,l})),g,mat,1);
+ prop(0,new THREE.CylinderGeometry(.025,.045,3.8,8),dark,1.9,1,1);
+ prop(0,new THREE.BoxGeometry(.42,.13,.22),silver,3.8,1,1);
+ prop(1,new THREE.BoxGeometry(.55,.82,.45),blue,.41,1,1);
+ prop(1,new THREE.BoxGeometry(.59,.09,.49),silver,.85,1,1);
+ prop(2,new THREE.CylinderGeometry(.26,.23,.78,12),dark,.39,1,1);
+ prop(2,new THREE.CylinderGeometry(.29,.29,.07,12),silver,.80,1,1);
+ prop(3,new THREE.CylinderGeometry(.035,.035,2.2,8),silver,1.1,1,1);
+ prop(3,new THREE.BoxGeometry(.45,.45,.06),yellow,2.15,1,1);
+ prop(4,new THREE.BoxGeometry(1.2,.12,.42),dark,.48,1,1);
+ prop(4,new THREE.BoxGeometry(.85,.44,.12),silver,.22,1,1);
+ return {report:{...plan.report,furniture:furniture.length},valid:plan.valid};
 }
