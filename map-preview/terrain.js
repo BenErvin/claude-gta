@@ -46,5 +46,5 @@ export function createDriver(space,spawn){
   }
   return get();
  }
- return {get,step,reset:()=>{car={...spawn,speed:0,distance:0,steering:0};return get();}};
+ return {get,step,reset:(p=spawn)=>{if(![p.x,p.z,p.yaw].every(Number.isFinite)||space.valid&&!space.valid(p.x,p.z))throw Error('Invalid vehicle spawn');car={...p,speed:0,distance:0,steering:0};return get();}};
 }
