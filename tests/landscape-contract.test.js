@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {planLandscape} from '../map-preview/landscape-plan.js';
+const polygon=(type,a,b,c,d)=>({type,points:[[a,b],[c,b],[c,d],[a,d],[a,b]],bounds:{minX:a,minZ:b,maxX:c,maxZ:d}});
+test('landscape is deterministic, bounded, and avoids roads, water and buildings',()=>{const map={extent:{minX:0,minZ:0,maxX:60,maxZ:60},features:[polygon('park',0,0,60,60),polygon('building',15,15,25,25),polygon('water',30,30,50,50),{type:'road',width:6,points:[[0,10],[60,10]]}]};const a=planLandscape(map,{x:0,z:0},[],[],100),b=planLandscape(map,{x:0,z:0},[],[],100);assert.ok(a.plants.length>20&&a.plants.length<=100);assert.ok(a.valid());assert.deepEqual(a.plants,b.plants);assert.ok(a.plants.every(p=>Math.abs(p.z-10)>3));});
