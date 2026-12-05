@@ -17,7 +17,8 @@ export function createShops(sites,initial=100){
   balance-=i.price;stock.set(key,stock.get(key)-1);inventory[id]=(inventory[id]||0)+1;purchases++;return {ok:true,name:i.name};
  }
  function state(){return {balance,active,purchases,inventory:{...inventory},stores:stores.map(s=>({...s,site:{...s.site},items:s.items.map(i=>({...i,stock:stock.get(s.id+'/'+i.id)}))}))};}
- return {open,close,buy,state};
+ function credit(amount){if(!Number.isSafeInteger(amount)||amount<0||!Number.isSafeInteger(balance+amount))throw Error('Invalid credit');balance+=amount;}
+ return {open,close,buy,state,credit};
 }
 export function findShopSites(signs,segments,valid){
  const sites=[];
