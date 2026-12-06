@@ -49,7 +49,7 @@ export function createTraffic(map,spawn,{moving=240,parked=36}={}){
  // Recycle only distant, persistently blocked vehicles into clear connected lanes.
  if(c.stalled>12&&Math.hypot(c.x-focus.x,c.z-focus.z)>180){const start=(c.seed+c.id*17)>>>0;for(let j=0;j<Math.min(120,spawnOrder.length);j++){const slot=spawnOrder[(start+j*97)%spawnOrder.length];if(!slot.r.options.length||Math.hypot(slot.p.x-focus.x,slot.p.z-focus.z)<190||occupied(slot.p.x,slot.p.z,c,8))continue;Object.assign(c,{route:slot.r,t:slot.t,...slot.p,yaw:Math.atan2(-slot.r.dx,-slot.r.dz),next:null,speed:0,stalled:0});break;}}
  if(c.route!==r){release(c);c.crossing=null;continue;}
- if(c.reserved&&!c.crossing&&c.route.from===c.reserved&&c.t>Math.min(4,c.route.len*.5))release(c);
+ if(c.reserved&&!c.crossing&&((c.route.from===c.reserved&&c.t>Math.min(4,c.route.len*.5))||c.stalled>5))release(c);
  if(c.crossing){const cross=c.crossing,step=Math.min(cross.link.length,cross.progress+Math.max(1,Math.min(4,c.speed+dt))*dt),p=cross.link.at(step/cross.link.length);if(near.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<1.4)||cars.some(o=>o!==c&&Math.hypot(o.x-p.x,o.z-p.z)<2.5)){c.speed=0;continue;}const dx=p.x-c.x,dz=p.z-c.z;c.x=p.x;c.z=p.z;if(Math.hypot(dx,dz)>.001)c.yaw=Math.atan2(-dx,-dz);cross.progress=step;if(step>=cross.link.length){c.route=cross.q;c.t=0;c.next=null;c.crossing=null;turns++;}continue;}
  if(c.next&&remaining<8&&r.to.incoming.length>2){const n=r.to,entry=point(c.next,Math.min(5,c.next.len*.6));if((n.owner&&n.owner!==c)||occupied(entry.x,entry.z,c,4)){target=Math.min(target,Math.sqrt(5*Math.max(0,remaining-2)));}}
  if(!c.next||r.signal&&signalState(r.signal)!=='green')target=Math.min(target,Math.sqrt(5*Math.max(0,remaining-3)));
@@ -62,7 +62,8 @@ export function createTraffic(map,spawn,{moving=240,parked=36}={}){
  if(n.incoming.length>2){release(c);n.owner=c;c.reserved=n;}
  if(link.length>.05){const end=point(r,r.len);if(near.some(o=>Math.hypot(o.x-end.x,o.z-end.z)<1.4)){release(c);c.speed=0;continue;}c.x=end.x;c.z=end.z;c.t=r.len;c.crossing={q,link,progress:0};continue;}
  t=Math.min(q.len,t-r.len);}
- const p=point(q,t);if(!space.valid(p.x,p.z)||near.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<1.4)||cars.some(o=>o!==c&&Math.hypot(o.x-p.x,o.z-p.z)<2.5)){c.speed=0;continue;}
+ const p=point(q,t);const pose={...p,yaw:Math.atan2(-q.dx,-q.dz)};const touching=cars.find(o=>o!==c&&Math.hypot(o.x-p.x,o.z-p.z)<5&&vehicleOverlap(o,pose)&&(!vehicleOverlap(o,c)||Math.hypot(o.x-p.x,o.z-p.z)<Math.hypot(o.x-c.x,o.z-c.z)-.001));if(touching){if(c.speed>1.5){const wear=c.speed*.008;c.damage=Math.min(1,(c.damage||0)+wear);touching.damage=Math.min(1,(touching.damage||0)+wear);contacts++;}c.speed=0;continue;}
+ if(!space.valid(p.x,p.z)||near.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<1.4)||cars.some(o=>o!==c&&Math.hypot(o.x-p.x,o.z-p.z)<2.5)){c.speed=0;continue;}
  if(q!==r){c.route=q;c.next=null;turns++;}c.t=t;c.x=p.x;c.z=p.z;const yaw=Math.atan2(-q.dx,-q.dz),delta=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw));c.yaw+=Math.max(-dt*3,Math.min(dt*3,delta));
  }}
  function contact(a,b){const c=cars.find(o=>Math.hypot(o.x-b.x,o.z-b.z)<5&&vehicleOverlap(o,b)&&(!vehicleOverlap(o,a)||Math.hypot(o.x-b.x,o.z-b.z)<Math.hypot(o.x-a.x,o.z-a.z)-.001));if(!c)return false;const speed=Math.abs(a.speed||0);if(speed>1.5){c.damage=Math.min(1,(c.damage||0)+speed*.012);c.speed=0;contacts++;}return true;}
