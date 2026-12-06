@@ -135,7 +135,7 @@ async function main(){
  const architecture=addRetroArchitecture(scene,map,spawn);report.retro={...retro.report,architecture:architecture.report};
  const contact=new THREE.Mesh(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0x20222a,transparent:true,opacity:.23,depthWrite:false}));contact.rotation.x=-Math.PI/2;contact.visible=false;scene.add(contact);
  for(const p of detail.palms)solids.push({x:p.x,z:p.z,r:.19});
- for(const p of streets.props)solids.push({x:p.x,z:p.z,r:p.type==='bench'?.55:p.type==='lamp'?.11:.28});
+ for(const p of streets.props)solids.push({x:p.x,z:p.z,r:p.type==='bench'?.55:p.type==='lamp'?.11:.28,prop:p});
  report.terrain.solidProps=solids.length;
  if(!walk.valid(spawn.x,spawn.z)||!driveSpace.valid(driveSpawn.x,driveSpawn.z))throw Error('Spawn obstructed by visible props');
  if(!physics.hasRoad(spawn.x,spawn.z)||!physics.hasRoad(driveSpawn.x,driveSpawn.z))throw Error('Survey spawn lacks road collider');
@@ -210,7 +210,7 @@ async function main(){
  function renderFrame(renderScene,renderCamera,now,start,active){renderer.render(renderScene,renderCamera);profiler.record(now,performance.now()-start,active);frames++;}
  function indoorStep(dx,dz,turn=0){if(!activeRoom||!shopPanel.open)return null;activeRoom.walker.rotate(turn);const p=activeRoom.walker.move(dx,dz);activeRoom.updateCamera();dirty=true;return p;}
  function walkStep(dx,dz){if(shopPanel.open||mapUI.isOpen())return 0;const before=player;const next=walk.move(player,dx,dz,(a,b)=>physics.permits(a,b));player=next;const d=Math.hypot(player.x-before.x,player.z-before.z);walkDistance+=d;if(walking&&tour.update(player))showTour();if(walking){const reward=courier.update(player);if(reward)shops.credit(reward);showCourier();}if(d>.0001)player.yaw=Math.atan2(-dx,-dz);dirty=true;return d;}
- function driveStep(dt,throttle,steer,brake){if(mapUI.isOpen()||shopPanel.open)return driver.get();car=driver.step(dt,throttle,steer,brake,(a,b)=>driveSpace.valid(b.x,b.z)&&physics.permits(a,b,'car'));steeringVisual=car.steering;vehicleModels[vehicleChoice].setDamage(car.damage);dirty=true;return car;}
+ function driveStep(dt,throttle,steer,brake){if(mapUI.isOpen()||shopPanel.open)return driver.get();const before=driver.get();let vehicleContact=false;car=driver.step(dt,throttle,steer,brake,(a,b)=>{if(!driveSpace.valid(b.x,b.z)||!physics.permits(a,b,'car'))return false;if(traffic.contact(a,b)){vehicleContact=true;return false;}return true;});if(!vehicleContact&&car.impacts>before.impacts){const index=solids.findIndex(p=>p.prop&&['bin','bench'].includes(p.prop.type)&&Math.hypot(p.x-car.x,p.z-car.z)<1+p.r+.16);if(index>=0&&streets.knock(solids[index].prop))solids.splice(index,1);}steeringVisual=car.steering;vehicleModels[vehicleChoice].setDamage(car.damage);dirty=true;return car;}
  function draw(now){const start=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
  if(mapUI.isOpen()){profiler.record(now,0,false);requestAnimationFrame(draw);return;}
  mapUI.update(now);
